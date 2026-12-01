@@ -77,6 +77,22 @@ input[type=range] { width: 100%; accent-color: var(--green); }
 .kpi strong { font-family: var(--display); font-size: 17px; font-variant-numeric: tabular-nums; }
 #curva { width: 100%; height: 92px; display: block; }
 .note { grid-column: 1 / -1; font-size: 11px; color: var(--soft); line-height: 1.4; }
+.sgdet { position: fixed; z-index: 30; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(16px + env(safe-area-inset-top, 0px)); bottom: 16px; width: 340px; display: flex; flex-direction: column; gap: 8px; background: #14261C; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.4; overflow-y: auto; }
+.sgdet[hidden], .sgmarks[hidden] { display: none; }
+.sgdet h2 { font: 700 16px/1.2 var(--display); margin: 0; }
+.sgdet .sgl { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.sgdet .sgl li { display: grid; grid-template-columns: 24px 1fr; gap: 8px; align-items: start; }
+.sgn { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #14261C; font: 700 12px/1 var(--text); }
+.sgt { display: inline-block; font-size: 10.5px; font-weight: 700; letter-spacing: .04em; padding: 1px 6px; border-radius: 6px; margin-left: 4px; vertical-align: 1px; }
+.sgt.ed { background: #1BAE70; color: #08170f; } .sgt.pr { background: #E8C03E; color: #2a2100; } .sgt.hi { background: #E8772E; color: #2a1000; }
+.sgdet .sgb { display: flex; gap: 8px; flex-wrap: wrap; }
+.sgdet button { font: 600 13px/1 var(--text); color: var(--fg); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 11px 14px; min-height: 44px; cursor: pointer; }
+.sgdet button[aria-pressed="true"], .sgdet button.pri { background: var(--green); color: #08170f; border-color: var(--green); }
+.sgdet .sgnota { color: var(--soft); font-size: 12px; }
+.sgmarks { position: fixed; inset: 0; pointer-events: none; z-index: 29; }
+.sgmarks .sgn { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px #14261C; }
+.sgbtn { margin-top: 8px; font: 600 13px/1 var(--text); color: #08170f; background: var(--green); border: 0; border-radius: 999px; padding: 11px 14px; min-height: 44px; cursor: pointer; }
+@media (max-width: 720px) { .sgdet { top: auto; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; width: auto; max-height: 46vh; } }
 .info { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(196px + env(safe-area-inset-top, 0px)); max-width: 280px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
 .info h2 { font-family: var(--display); font-size: 15px; margin: 0 0 4px; }
 .msg { position: fixed; inset: 0; display: grid; place-items: center; text-align: center; padding: 24px; color: var(--soft); font-size: 14px; }
@@ -172,6 +188,13 @@ input[type=range] { width: 100%; accent-color: var(--green); }
 </div>
 
 <div class="info" id="info" hidden></div>
+<div class="sgmarks" id="sgmarks" hidden></div>
+<section class="sgdet" id="sgdet" hidden aria-label="Detalhe técnico do grampo">
+  <h2>Grampo típico: detalhe</h2>
+  <div class="sgb"><button type="button" id="sgexp" aria-pressed="false">Explodir</button><button type="button" id="sgfecha" class="pri">Voltar à obra</button></div>
+  <ol class="sgl" id="sgl"></ol>
+  <div class="sgnota">Conceitual, não executivo. Grampo passivo, sem protensão. Peças modeladas em CAD (build123d) sobre o contrato do Civil 3D; barra e calda aparecem truncadas (1,4 m dos 8,0 m). A tela do concreto projetado, prevista no edital, não está modelada. Arraste para girar; pinça para aproximar.</div>
+</section>
 
 <div class="dica" id="dica" hidden></div>
 <div class="joy" id="joy" hidden aria-label="Direção de caminhada"><i id="joyk"></i></div>
@@ -445,7 +468,7 @@ legbtn.addEventListener('click', () => { const w = legbtn.parentElement; const a
 const dock = document.querySelector('.dock'), panel = document.getElementById('panel');
 function resize() {
   const w = app.clientWidth, h = app.clientHeight;
-  renderer.setSize(w, h, false); camera.aspect = w / h;
+  renderer.setSize(w, h, false); camera.aspect = w / h; ajustaCamDetalhe(w, h);
   // centra a maquete na area livre acima do painel (o painel cobre a parte de baixo da tela)
   const dy = Math.round(dock.getBoundingClientRect().height / 2);
   if (dy > 0 && dy < h / 2) camera.setViewOffset(w, h, 0, dy, w, h); else camera.clearViewOffset();
@@ -608,7 +631,7 @@ function onModel(g) {
     for (const m of malhas(N[nome])) if (m.userData.mat0 && m.userData.mat0.color) { m.userData.mat0.color.set(nome === 'Taludes' ? '#7E9A5E' : nome === 'Lote_Rodoanel' ? '#B4C08E' : '#8AA06A'); m.userData.mat0.roughness = 0.95; }
   scene.add(root);
   root.updateMatrixWorld(true);
-  preparaFases();
+  preparaFases(); montaDetalheSG(root);
   // pre-compila todos os materiais (inclusive os da frente de obra) para nao engasgar quando aparecem pela primeira vez
   { const vis = []; root.traverse((o) => { vis.push([o, o.visible]); o.visible = true; });
     try { renderer.compile(scene, camera); } catch (e) { /* compilacao antecipada e so otimizacao */ }
@@ -944,6 +967,7 @@ renderer.domElement.addEventListener('pointermove', navMove);
 renderer.domElement.addEventListener('pointercancel', navUp);
 renderer.domElement.addEventListener('pointerup', (e) => {
   navUp(e);
+  if (DET.ativo) { down = null; return; }
   if (nav.modo === 'escolher') { const ok = down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) <= 6; down = null; if (ok) escolherPonto(e); return; }
   if (nav.modo !== 'livre') { down = null; return; }
   if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6) return;
@@ -951,6 +975,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   const hit = reais(ray.intersectObjects(pick.filter((o) => o.visible), true))[0];
+  if (SG.grupo && SG.grupo.visible) { const h2 = ray.intersectObject(SG.grupo, true)[0]; if (h2 && (!hit || h2.distance <= hit.distance + 0.05)) { abreDetalheSG(); return; } }
   if (!hit) { info.hidden = true; return; }
   let o = hit.object; while (o && !N[o.name]) o = o.parent;  // sobe ate o objeto nomeado
   const n = o ? o.name : '';
@@ -983,8 +1008,149 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else if (n.startsWith('Casas_')) {
     h = '<h2>Edificações existentes</h2>Altura pelo número de pavimentos levantado na topografia R7.';
   }
+  if (h && (n === 'Faces_grampeadas' || n === 'Grampos')) h += '<br><button type="button" class="sgbtn" id="sgbtn">Ver detalhe técnico do grampo</button>';
   info.innerHTML = h; info.hidden = !h;
+  const sgb = info.querySelector('#sgbtn'); if (sgb) sgb.addEventListener('click', () => abreDetalheSG());
 });
+
+// ---- detalhe do solo grampeado (LOD): cabeca (placa, arruela conica, porca, toco de barra) e barbaca instanciadas SO quando a
+// camera esta perto das cabecas (< 35 m); de longe fica o 'Grampos' do GLB. Pecas-tipo do text-to-cad (cad/pecas_sg.py, versao
+// leve de ~90 triangulos), instancias do contrato do Civil 3D (sg-detalhe.json). Segue a mesma frente de obra do 'Grampos' (2.6).
+const SG = { grupo: null, pts: [], raio: 35 };
+function montaDetalheSG(root) {
+  if (!N.Grampos) return;
+  fetch('sg-detalhe.json').then((r) => (r.ok ? r.json() : null)).then((d) => {
+    if (!d) return;
+    const g = new THREE.Group(); g.name = 'Grampos_detalhe'; g.visible = false;
+    const regra = R('cont', 'some', CB); regra.lo = regra.lo(); regra.hi = regra.hi(); regra.valor = estacaDe;
+    const ex = V3(), ey = V3(), ez = V3(0, 1, 0), mt = new THREE.Matrix4();
+    for (const [nome, partes] of Object.entries(d.pecas)) {
+      const L = d.inst[nome]; if (!L || !L.length) continue;
+      if (nome === 'cabeca') SG.pts = L.map((q) => V3(q[0], q[1], q[2]));
+      for (const p of partes) {
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(p.v.flat(), 3)); geo.setIndex(p.f.flat()); geo.computeVertexNormals();
+        const est = new Float32Array(L.length);
+        L.forEach((q, i) => { est[i] = estacaDe(q[0], q[2]); });
+        geo.setAttribute('aEst', new THREE.InstancedBufferAttribute(est, 1));
+        const mat = faseMat(new THREE.MeshStandardMaterial({ color: '#' + p.cor, roughness: 0.55, metalness: 0.35 }), regra);
+        const im = new THREE.InstancedMesh(geo, mat, L.length);
+        L.forEach((q, i) => {  // quadro local da peca -> cena (E,N,Z -> x,y,z): ex = fora, ey = ao longo da face, ez = cima
+          ex.set(q[3], 0, q[4]); ey.set(q[4], 0, -q[3]);
+          mt.makeBasis(ex, ey, ez).setPosition(q[0], q[1], q[2]); im.setMatrixAt(i, mt);
+        });
+        im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true;
+        im.customDepthMaterial = faseSombra(regra);
+        g.add(im);
+      }
+    }
+    root.add(g); SG.grupo = g;
+  }).catch(() => {});  // sem o arquivo, fica so o 'Grampos' do GLB
+}
+function atualizaDetalheSG() {
+  if (!SG.grupo || !SG.pts.length) return;
+  let perto = false; const r2 = SG.raio * SG.raio, c = camera.position;
+  if (N.Grampos.visible) for (const p of SG.pts) { const dx = p.x - c.x, dy = p.y - c.y, dz = p.z - c.z; if (dx * dx + dy * dy + dz * dz < r2) { perto = true; break; } }
+  if (perto !== SG.grupo.visible) { SG.grupo.visible = perto; N.Grampos.traverse((o) => { if (perto) o.layers.set(1); else o.layers.set(0); }); }  // camada 1 = fora da camera (nao mexe em visible, que e da frente de obra)
+}
+window.__sgraio = (r) => { SG.raio = r; };  // teste: 0 desliga o detalhe
+window.__cam = (p, t) => { controls.minDistance = 1; camera.position.set(...p); controls.target.set(...t); controls.update(); };  // teste: camera livre
+window.__sgpt = (i) => (SG.pts[i] ? [SG.pts[i].x, SG.pts[i].y, SG.pts[i].z] : null);
+window.__sg = () => ({ detalhe: SG.grupo ? SG.grupo.visible : null, n: SG.pts.length, tris: SG.grupo ? SG.grupo.children.reduce((a, m) => a + (m.geometry.index.count / 3) * m.count, 0) : 0 });
+
+// ---- painel de detalhe tecnico do grampo (clicar no grampo ou no botao do painel de informacao): mini-cena 3D, no MESMO renderizador
+// (sem segundo contexto WebGL), com as pecas-tipo completas do CAD (sg-pecas-cad.json, carregado so ao abrir), calda e barra truncadas,
+// concreto projetado em corte, marcadores numerados e rotulo Edital / Premissa / Hipotese em cada item.
+const DET = { ativo: false, pronto: false, scene: null, cam: null, ctrl: null, expl: 0, alvoExpl: 0, itens: {}, carregando: false };
+const DET_ITENS = [
+  ['Placa de aço 150×150×12 mm, assentada paralela à face', 'pr'], ['Arruela cônica (cunha): apoia a porca perpendicular à barra, que faz 33,5° com a normal da face', 'pr'],
+  ['Porca sextavada, chave de 24 mm', 'pr'], ['Barra de aço Ø16 mm, L = 8,00 m, 20° abaixo da horizontal, malha 1,0 × 1,0 m (folha 1.23; MC 2.6.4)', 'ed'],
+  ['Calda de cimento no furo Ø100 mm', 'pr'], ['Centralizador PVC, a cada 2,0 m', 'pr'],
+  ['Concreto projetado e = 10 cm (item 2.6.6); tela não modelada', 'ed'], ['Barbacã PVC Ø50 mm: 416 un no edital (item 2.6.3), posição não documentada', 'hi'],
+];
+const DET_TAG = { ed: 'EDITAL', pr: 'PREMISSA', hi: 'HIPÓTESE' };
+function ajustaCamDetalhe(w, h) {
+  if (!DET.cam) return; DET.cam.aspect = w / h; DET.cam.fov = w / h < 0.8 ? 54 : 34;
+  const pn = document.getElementById('sgdet'), mob = window.innerWidth <= 720, ph = mob && !pn.hidden ? pn.getBoundingClientRect().height : 0;
+  if (ph > 0 && ph < h * 0.7) DET.cam.setViewOffset(w, h, 0, Math.round(ph / 2), w, h); else DET.cam.clearViewOffset();
+  DET.cam.updateProjectionMatrix();
+}
+async function montaDetalhe() {
+  if (DET.pronto) return true;
+  if (DET.carregando) return false;
+  DET.carregando = true;
+  try {
+    const d = await fetch('sg-pecas-cad.json').then((r) => { if (!r.ok) throw new Error('sg'); return r.json(); });
+    const sc = new THREE.Scene(); sc.background = new THREE.Color('#14261C');
+    sc.add(new THREE.HemisphereLight('#E6EFE9', '#3B4A40', 1.25)); const dl = new THREE.DirectionalLight('#ffffff', 2.0); dl.position.set(2, 3, 2); sc.add(dl);
+    const tpl = new THREE.Group(); tpl.rotation.x = -Math.PI / 2; sc.add(tpl);  // quadro da peca (Z para cima) -> cena (Y para cima)
+    const b = Math.atan(1 / 1.35), a = (20 * Math.PI) / 180;
+    const Nf = V3(Math.sin(b), 0, Math.cos(b)), U = V3(Math.cos(a), 0, Math.sin(a));  // normal da face; eixo do grampo (para fora do macico)
+    const cz = Math.abs(Nf.dot(U)), s0 = 0.012 / cz, delta = 0.02 * Math.tan(Math.acos(cz));
+    const std = (cor, extra = {}) => new THREE.MeshStandardMaterial({ color: cor, roughness: 0.5, metalness: 0.4, ...extra });
+    const cil = (r, L, mat, c0, eixo) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L, 20).rotateX(Math.PI / 2), mat); m.quaternion.setFromUnitVectors(V3(0, 0, 1), eixo); m.position.copy(c0); return m; };
+    const mkPartes = (partes, filtro, dst) => {
+      for (const p of partes) {
+        if (filtro && !filtro(p.nome)) continue;
+        const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(p.v.flat(), 3)); geo.setIndex(p.f.flat()); geo.computeVertexNormals();
+        dst.add(new THREE.Mesh(geo, std('#' + p.cor)));
+      }
+    };
+    const placa = new THREE.Group(), arr = new THREE.Group(), porca = new THREE.Group();
+    mkPartes(d.pecas.cabeca, (n) => n.startsWith('placa'), placa); mkPartes(d.pecas.cabeca, (n) => n.startsWith('arruela'), arr); mkPartes(d.pecas.cabeca, (n) => n.startsWith('porca'), porca);
+    const barra = cil(0.008, 1.4 + s0 + delta + 0.046, std('#8A3B1E', { metalness: 0.6 }), U.clone().multiplyScalar((s0 + delta + 0.046 - 1.4) / 2), U);
+    const calda = cil(0.05, 1.4, std('#D8D2C4', { transparent: true, opacity: 0.38, roughness: 0.9, metalness: 0, depthWrite: false }), U.clone().multiplyScalar(-0.7), U);
+    const cent = new THREE.Group(); mkPartes(d.pecas.centralizador, null, cent);
+    { const ez = U.clone(), ex = V3(0, 1, 0), ey = V3().crossVectors(ez, ex); cent.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, ez)); cent.position.copy(U).multiplyScalar(-0.6); }
+    const cp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.5, 0.10), std('#A8A49A', { transparent: true, opacity: 0.42, roughness: 0.95, metalness: 0, depthWrite: false }));
+    cp.quaternion.setFromUnitVectors(V3(0, 0, 1), Nf); cp.position.copy(Nf).multiplyScalar(-0.05);
+    cp.add(new THREE.LineSegments(new THREE.EdgesGeometry(cp.geometry), new THREE.LineBasicMaterial({ color: '#D8D2C4' })));
+    const barb = new THREE.Group(); mkPartes(d.pecas.barbaca, null, barb);
+    barb.position.copy(V3(-Math.cos(b), 0, Math.sin(b))).multiplyScalar(0.19);
+    const objs = [placa, arr, porca, barra, calda, cent, cp, barb], item = {};
+    objs.forEach((o, i) => { tpl.add(o); item[i] = { obj: o, base: o.position.clone() }; });
+    item[0].exp = Nf.clone().multiplyScalar(0.05); item[1].exp = U.clone().multiplyScalar(0.05); item[2].exp = U.clone().multiplyScalar(0.11);
+    item[5].exp = U.clone().multiplyScalar(0.18); item[7].exp = V3(0, 0, 0.05).addScaledVector(Nf, 0.05);
+    const cam = new THREE.PerspectiveCamera(34, 1, 0.02, 20); cam.position.set(1.2, 0.7, 1.2);
+    const ctrl = new OrbitControls(cam, renderer.domElement); ctrl.enableDamping = true; ctrl.target.set(-0.25, -0.08, 0); ctrl.minDistance = 0.25; ctrl.maxDistance = 4; ctrl.enabled = false;
+    Object.assign(DET, { scene: sc, cam, ctrl, itens: item, tpl, pronto: true });
+    const ol = document.getElementById('sgl'), mk = document.getElementById('sgmarks'); ol.innerHTML = ''; mk.innerHTML = '';
+    DET_ITENS.forEach(([txt, tg], i) => {
+      const li = document.createElement('li'); li.innerHTML = '<span class="sgn">' + (i + 1) + '</span><span>' + txt + ' <span class="sgt ' + tg + '">' + DET_TAG[tg] + '</span></span>'; ol.appendChild(li);
+      const m = document.createElement('span'); m.className = 'sgn'; m.textContent = String(i + 1); mk.appendChild(m); item[i].mark = m;
+    });
+    document.getElementById('sgexp').addEventListener('click', (e) => { DET.alvoExpl = DET.alvoExpl ? 0 : 1; e.currentTarget.setAttribute('aria-pressed', String(!!DET.alvoExpl)); e.currentTarget.textContent = DET.alvoExpl ? 'Montar' : 'Explodir'; });
+    document.getElementById('sgfecha').addEventListener('click', fechaDetalhe);
+    addEventListener('keydown', (e) => { if (e.key === 'Escape' && DET.ativo) fechaDetalhe(); });
+    return true;
+  } catch { DET.carregando = false; return false; }
+}
+const _bx = new THREE.Box3(), _c = V3();
+function animaDetalhe(dt) {
+  DET.expl += (DET.alvoExpl - DET.expl) * Math.min(1, dt * 6);
+  for (const k of Object.keys(DET.itens)) { const it = DET.itens[k]; if (it.exp) it.obj.position.copy(it.base).addScaledVector(it.exp, DET.expl); }
+}
+function marcaDetalhe() {  // marcadores numerados sobre cada peca (projecao do centro da caixa)
+  const w = innerWidth, h = innerHeight; DET.tpl.updateMatrixWorld(true);
+  for (const k of Object.keys(DET.itens)) {
+    const it = DET.itens[k]; _bx.setFromObject(it.obj).getCenter(_c);
+    if (+k === 3 || +k === 4) _c.y += 0.04;
+    if (+k === 6) _c.y += 0.14;
+    _c.project(DET.cam); it.mark.style.display = _c.z < 1 ? '' : 'none'; it.mark.style.left = ((_c.x * 0.5 + 0.5) * w) + 'px'; it.mark.style.top = ((-_c.y * 0.5 + 0.5) * h) + 'px';
+  }
+}
+async function abreDetalheSG() {
+  if (DET.ativo || !(await montaDetalhe())) return;
+  DET.ativo = true; controls.enabled = false; DET.ctrl.enabled = true; info.hidden = true;
+  DET.expl = 0; DET.alvoExpl = 0; const be = document.getElementById('sgexp'); be.setAttribute('aria-pressed', 'false'); be.textContent = 'Explodir';
+  document.getElementById('sgdet').hidden = false; document.getElementById('sgmarks').hidden = false; ajustaCamDetalhe(app.clientWidth, app.clientHeight);
+  DET.cam.position.set(1.2, 0.7, 1.2); DET.ctrl.target.set(-0.25, -0.08, 0); DET.ctrl.update(); document.getElementById('sgfecha').focus();
+}
+function fechaDetalhe() {
+  DET.ativo = false; DET.ctrl.enabled = false; document.getElementById('sgdet').hidden = true; document.getElementById('sgmarks').hidden = true; syncControls();
+}
+window.__det = () => ({ ativo: DET.ativo, pronto: DET.pronto });
+window.__abreDet = () => abreDetalheSG();
 
 function tick(now) {
   requestAnimationFrame(tick);
@@ -995,7 +1161,9 @@ function tick(now) {
     last = now; slider.value = v; apply(v);
     if (v >= 36) stop();
   }
+  if (DET.ativo) { DET.ctrl.update(); animaDetalhe(dt); renderer.render(DET.scene, DET.cam); marcaDetalhe(); return; }
   if (controls.enabled) controls.update();
+  atualizaDetalheSG();
   renderer.render(scene, camera);
 }
 resize();
