@@ -40,6 +40,7 @@ canvas#cv3d { width: 100%; height: 100%; display: block; touch-action: none; }
   display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; pointer-events: none;
 }
 .brand { display: flex; flex-direction: column; gap: 2px; }
+.top .brand { text-shadow: 0 1px 3px #14261c, 0 2px 12px #14261c; }
 .eyebrow { font-size: 11px; letter-spacing: 2.5px; text-transform: uppercase; color: var(--green); font-weight: 600; }
 h1 { font-family: var(--display); font-size: clamp(18px, 3.2vw, 26px); margin: 0; line-height: 1.15; text-wrap: balance; }
 .legend { display: flex; flex-direction: column; gap: 6px; font-size: 12px; color: var(--soft); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; pointer-events: auto; }
@@ -245,30 +246,73 @@ setTimeout(function () { if (!window.__pronto) falha('o carregamento passou de 2
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/+esm';
 import { OrbitControls } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js/+esm';
 import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js/+esm';
+import { mergeGeometries, toCreasedNormals } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/BufferGeometryUtils.js/+esm';
 
 const app = document.getElementById('app');
+const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.domElement.id = 'cv3d';
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, isTouch ? 1.75 : 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 1.02;
 app.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color('#14261C');
-scene.fog = new THREE.Fog('#14261C', 900, 2200);
+scene.background = new THREE.Color('#CFE0EA');
+scene.fog = new THREE.Fog('#CFE0EA', 350, 2200);
 const camera = new THREE.PerspectiveCamera(38, 1, 1, 6000);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
 controls.maxPolarAngle = Math.PI * 0.47;
 controls.minDistance = 40; controls.maxDistance = 1800;
-scene.add(new THREE.HemisphereLight('#E6EFE9', '#3B4A40', 1.1));
-const sun = new THREE.DirectionalLight('#FFF4E2', 2.4);
+scene.add(new THREE.HemisphereLight('#E6EFE9', '#3B4A40', 0.65));
+const sun = new THREE.DirectionalLight('#FFF1D6', 2.75);
 sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.04;
 scene.add(sun); scene.add(sun.target);
+const dirSol = new THREE.Vector3(0.64, Math.tan(34 * Math.PI / 180), 0.768).normalize();
+const ceu = montaCeu();
+
+function montaCeu() {
+  const geo = new THREE.SphereGeometry(4500, 24, 16);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.BackSide, depthWrite: false, toneMapped: false,
+    uniforms: {
+      uZenite: { value: new THREE.Color('#5E90C4') }, uHorizonte: { value: new THREE.Color('#D4E4EE') },
+      uSolo: { value: new THREE.Color('#718071') }, uSol: { value: dirSol },
+    },
+    vertexShader: `varying vec3 vCeu;
+      void main() { vCeu = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: `varying vec3 vCeu;
+      uniform vec3 uZenite, uHorizonte, uSolo, uSol;
+      void main() {
+        vec3 d = normalize(vCeu);
+        vec3 cor = mix(uHorizonte, uZenite, pow(max(d.y, 0.0), 0.55));
+        cor = mix(cor, uSolo, smoothstep(0.03, 0.85, -d.y));
+        float luz = dot(d, uSol);
+        cor += vec3(0.14, 0.11, 0.066) * smoothstep(0.94, 1.0, luz);
+        cor = mix(cor, vec3(2.5, 2.15, 1.58), smoothstep(0.99982, 0.99993, luz));
+        gl_FragColor = vec4(cor, 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+  const o = new THREE.Mesh(geo, mat);
+  o.renderOrder = 10; o.frustumCulled = false;
+  scene.add(o);
+  return o;
+}
+
+function preparaAmbiente() {
+  const ambiente = new THREE.Scene();
+  ambiente.add(new THREE.Mesh(ceu.geometry, ceu.material));
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  try { scene.environment = pmrem.fromScene(ambiente, 0, 1, 5000).texture; }
+  catch (e) { console.warn('Reflexo do céu indisponível', e); }
+  finally { pmrem.dispose(); }
+}
 
 const pick = [], floors = [], rem = [];
 const N = {};  // objetos do modelo pelo nome (Civil 3D -> Blender -> GLB)
@@ -331,9 +375,16 @@ function estacaDe(x, z) {  // projecao no segmento do eixo mais proximo
 const GLSL_DECL = 'varying float vEst;\nvarying vec3 vWP;\nuniform float uA;\nuniform float uB;\nuniform float uT;\nuniform float uC;\nuniform float uCab;\nuniform float uL;\nuniform vec4 uLB;\n'
   + 'bool aberto(float s) { return s < uCab ? s >= uC : s >= uT; }\n'
   + 'bool noLote() { return vWP.x > uLB.x && vWP.x < uLB.z && vWP.z > uLB.y && vWP.z < uLB.w; }\n';
-function injetaV(sh) {
-  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float aEst;\nvarying float vEst;\nvarying vec3 vWP;')
-    .replace('#include <begin_vertex>', '#include <begin_vertex>\nvEst = aEst;\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+function injetaV(sh, porEstaca = true) {
+  sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP;'
+    + (porEstaca ? '\nattribute float aEst;\nvarying float vEst;' : ''))
+    .replace('#include <begin_vertex>', `#include <begin_vertex>
+      ${porEstaca ? 'vEst = aEst;' : ''}
+      vec4 pObra = vec4(transformed, 1.0);
+      #ifdef USE_INSTANCING
+        pObra = instanceMatrix * pObra;
+      #endif
+      vWP = (modelMatrix * pObra).xyz;`);
 }
 // o que a peca ainda nao tem (descarta o fragmento): mesma regra no desenho, na sombra e nos raios (existe())
 function regraGLSL(r) {
@@ -347,7 +398,7 @@ function regraGLSL(r) {
 function uniformes(r) { const U = FASE[r.chave] || { uA: { value: 1e9 }, uB: { value: 1e9 } }; return { ...G, uA: U.uA, uB: U.uB }; }
 // modo 'cor': terra -> 1a etapa (cBase) -> acabamento; 'some': aparece quando a frente passa;
 // 'terreno'/'hoje': terreno de projeto e terreno atual, complementares; terr: so existe onde a terraplenagem ja abriu
-function faseMat(m0, r) {
+function faseMat(m0, r, acabamento) {
   if (r.chave && !FASE[r.chave]) FASE[r.chave] = { uA: { value: 1e9 }, uB: { value: 1e9 }, lo: r.lo, hi: r.hi };
   const m = m0.clone();
   m.onBeforeCompile = (sh) => {
@@ -356,8 +407,9 @@ function faseMat(m0, r) {
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\n' + GLSL_DECL + 'uniform vec3 cTerra;\nuniform vec3 cBase;')
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + regraGLSL(r) + '\n'
         + (r.modo === 'cor' ? 'if (vEst < uA) diffuseColor.rgb = cTerra; else if (vEst < uB) diffuseColor.rgb = cBase;' : ''));
+    if (acabamento) injetaAcabamento(sh, acabamento, r.modo === 'cor');
   };
-  m.customProgramCacheKey = () => 'fase-' + r.chave + '-' + r.modo + (r.terr ? '-t' : '');
+  m.customProgramCacheKey = () => 'fase-' + r.chave + '-' + r.modo + (r.terr ? '-t' : '') + '-' + (acabamento?.tipo || '');
   return m;
 }
 function faseSombra(r) {  // o que ainda nao existe tambem nao faz sombra
@@ -393,6 +445,169 @@ function existe(m, p, face) {
   return true;
 }
 const reais = (hs) => hs.filter((h) => existe(h.object, h.point, h.face));
+
+// Texturas pequenas e repetiveis, geradas uma vez.
+function sorte(n) {
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  n = Math.imul(n ^ (n >>> 16), 0x45d9f3b);
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+function texturaCinza(n, amostra, repetir = false) {
+  const dados = new Uint8Array(n * n * 4);
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const i = (y * n + x) * 4, c = Math.round(amostra(x, y) * 255);
+    dados[i] = dados[i + 1] = dados[i + 2] = c; dados[i + 3] = 255;
+  }
+  const t = new THREE.DataTexture(dados, n, n);
+  if (repetir) t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+}
+function ruidoSuave(x, y, passo) {
+  const n = 256 / passo, i = Math.floor(x / passo), j = Math.floor(y / passo);
+  const a = (x / passo) % 1, b = (y / passo) % 1;
+  const u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+  const ler = (s, t) => sorte((s % n) + (t % n) * n + passo * 131);
+  return THREE.MathUtils.lerp(THREE.MathUtils.lerp(ler(i, j), ler(i + 1, j), u),
+    THREE.MathUtils.lerp(ler(i, j + 1), ler(i + 1, j + 1), u), v);
+}
+const ruido = { value: texturaCinza(256, (x, y) => 0.4 * ruidoSuave(x, y, 32)
+  + 0.25 * ruidoSuave(x, y, 4) + 0.35 * sorte(913 + x + 256 * y), true) };
+const tempoAgua = { value: 0 }, fluxoAgua = { value: new THREE.Vector2(1, 0) };
+const ACAB_GLSL = {
+  grama: `float grao = texture2D(uRuidoObra, vWP.xz * 0.14).r;
+    float incl = 1.0 - abs(inverseTransformDirection(normal, viewMatrix).y);
+    diffuseColor.rgb *= mix(1.0, 0.90 + 0.20 * grao - 0.12 * incl, feito);
+    roughnessFactor = mix(roughnessFactor, mix(0.85, 0.98, grao), feito);`,
+  asfalto: `float grao = texture2D(uRuidoObra, vWP.xz * 0.45).r;
+    diffuseColor.rgb *= mix(1.0, 0.88 + 0.24 * grao, feito);
+    roughnessFactor = mix(roughnessFactor, mix(0.72, 0.86, grao), feito);`,
+  calcada: `vec2 cruz = vec2(-uFluxoObra.y, uFluxoObra.x);
+    vec2 painel = vec2(dot(vWP.xz, uFluxoObra), dot(vWP.xz, cruz)) / 1.5;
+    vec2 distJunta = abs(fract(painel + 0.5) - 0.5);
+    vec2 pixel = max(fwidth(painel), vec2(0.003));
+    vec2 junta = 1.0 - smoothstep(vec2(0.008), vec2(0.012) + pixel, distJunta);
+    float horizontal = abs(inverseTransformDirection(normal, viewMatrix).y);
+    float marca = max(junta.x, junta.y) * horizontal * (1.0 - smoothstep(0.02, 0.16, max(pixel.x, pixel.y)));
+    float grao = texture2D(uRuidoObra, vWP.xz * 0.27).r;
+    diffuseColor.rgb *= mix(1.0, 0.94 + 0.12 * grao - 0.14 * marca, feito);`,
+  concreto: `float horizontal = abs(inverseTransformDirection(normal, viewMatrix).y);
+    vec2 proj = mix(vec2(vWP.x + 0.73 * vWP.z, vWP.y), vWP.xz, step(0.55, horizontal));
+    float grao = texture2D(uRuidoObra, proj * 0.23).r;
+    float h = vWP.y - (dot(vWP.xz, uNivelObra.xy) + uNivelObra.z);
+    float base = 1.0 - smoothstep(0.03, 1.2, h);
+    float linha = uNivelObra.w * (1.0 - smoothstep(0.04, 0.33, abs(h)));
+    diffuseColor.rgb *= mix(1.0, 0.89 + 0.22 * grao - (0.14 * base + 0.09 * linha) * (1.0 - horizontal), feito);
+    roughnessFactor = mix(roughnessFactor, 0.78 + 0.17 * grao, feito);`,
+  fachada: `float nivel = vWP.y / uPavObra;
+    float pixel = max(fwidth(nivel), 0.003);
+    float faixa = 1.0 - smoothstep(0.055, 0.115 + pixel, abs(fract(nivel) - 0.53));
+    faixa *= (1.0 - smoothstep(0.18, 0.62, abs(inverseTransformDirection(normal, viewMatrix).y)))
+      * (1.0 - smoothstep(0.04, 0.22, pixel));
+    diffuseColor.rgb *= 1.0 - 0.09 * faixa;
+    roughnessFactor = mix(roughnessFactor, uPavObra > 2.85 ? 0.35 : 0.78, faixa);`,
+  agua: `vec2 cruz = vec2(-uFluxoObra.y, uFluxoObra.x);
+    vec2 d1 = uFluxoObra + 0.36 * cruz;
+    vec2 d2 = 0.48 * uFluxoObra - cruz;
+    float onda1 = dot(vWP.xz, d1) * 4.9 - uTempoObra * 3.8;
+    float onda2 = dot(vWP.xz, d2) * 10.6 - uTempoObra * 3.1;
+    float a1 = cos(onda1) * (1.0 - smoothstep(0.6, 2.8, fwidth(onda1)));
+    float a2 = cos(onda2) * (1.0 - smoothstep(0.6, 2.8, fwidth(onda2)));
+    vec2 incl = 0.057 * a1 * d1 + 0.029 * a2 * d2;
+    normal = normalize(normal + mat3(viewMatrix) * vec3(incl.x, 0.0, incl.y));
+    diffuseColor.rgb *= 0.95 + 0.08 * a1;
+    float espuma = uEspumaObra * smoothstep(1.1, 1.64, a1 + 0.65 * a2);
+    diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.48, 0.62, 0.59), 0.27 * espuma);
+    roughnessFactor = mix(roughnessFactor, 0.39, espuma);`,
+};
+function injetaAcabamento(sh, a, porFrente = false) {
+  Object.assign(sh.uniforms, a.uniforms);
+  sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+    uniform sampler2D uRuidoObra; uniform vec4 uNivelObra;
+    uniform float uPavObra, uTempoObra, uEspumaObra; uniform vec2 uFluxoObra;`)
+    .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+      ${porFrente ? 'float feito = step(uB, vEst);' : 'float feito = 1.0;'}
+      ${ACAB_GLSL[a.tipo]}`);
+}
+function materialAcabado(m, a) {
+  m.onBeforeCompile = (sh) => {
+    injetaV(sh, false);
+    sh.fragmentShader = 'varying vec3 vWP;\n' + sh.fragmentShader;
+    injetaAcabamento(sh, a);
+  };
+  m.customProgramCacheKey = () => 'acabamento-' + a.tipo;
+  return m;
+}
+
+const perfisAgua = new Map();
+function preparaPerfisAgua() {
+  const centros = TRECHOS.map(([t]) => N['Canal_' + t]).filter(Boolean)
+    .map((o) => new THREE.Box3().setFromObject(o).getCenter(V3()));
+  if (centros.length < 2) return;
+  const d = centros.at(-1).sub(centros[0]).setY(0).normalize();
+  fluxoAgua.value.set(d.x, d.z);
+  for (const [nome, o] of Object.entries(N)) {
+    if (!/^Agua_/.test(nome)) continue;
+    let ini = Infinity, fim = -Infinity, yi = 0, yf = 0;
+    const p = V3();
+    for (const m of malhas(o)) {
+      const pos = m.geometry.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+        const s = p.dot(d);
+        if (s < ini) { ini = s; yi = p.y; }
+        if (s > fim) { fim = s; yf = p.y; }
+      }
+    }
+    if (fim - ini < 1) continue;
+    const k = (yf - yi) / (fim - ini);
+    perfisAgua.set(nome.slice(5), new THREE.Vector4(d.x * k, d.z * k, yi - ini * k, 1));
+  }
+}
+
+function preparaMaterial(m, nome, comFase = true) {
+  const base = m.material, nm = base.name;
+  let tipo, props, uniformes;
+  if (/^Agua_/.test(nome)) {
+    tipo = 'agua'; props = { color: nome === 'Agua_saida' ? '#347A82' : '#2A6770', roughness: 0.12, metalness: 0.15, envMapIntensity: 1.4 };
+    uniformes = { uTempoObra: tempoAgua, uFluxoObra: fluxoAgua, uEspumaObra: { value: nome === 'Agua_saida' ? 1 : 0 } };
+  } else if (/^(Terreno|Terreno_hoje|Taludes|Lote_Rodoanel)$/.test(nome)) {
+    tipo = 'grama'; props = { color: nome === 'Taludes' ? '#7E9A5E' : nome === 'Lote_Rodoanel' ? '#B4C08E' : '#8AA06A', roughness: 0.95 };
+  } else if (/^(Asfalto|Revit_Vias|Revit_Ruas)$/.test(nm)) {
+    tipo = 'asfalto'; props = { color: '#393D42', roughness: 0.79, metalness: 0.04, envMapIntensity: 0.45 };
+  } else if (/^(Calcada|Revit_Esquinas)$/.test(nm)) {
+    tipo = 'calcada'; props = { roughness: 0.89 };
+    uniformes = { uRuidoObra: ruido, uFluxoObra: fluxoAgua };
+  } else if (/^(Canal_|Faces_grampeadas$|Muros_lote$|Saida_canal$|Revit_(Canal_|Cabeceiras$|Saida$))/.test(nome) || nm === 'Guia') {
+    tipo = 'concreto'; props = { roughness: 0.86 };
+    const trecho = /^(?:Revit_)?Canal_(.+)$/.exec(nome)?.[1] || (/Saida/.test(nome) ? 'saida' : '');
+    const nivel = perfisAgua.get(trecho) || new THREE.Vector4(0, 0, new THREE.Box3().setFromObject(m).min.y + 0.35, 0);
+    uniformes = { uNivelObra: { value: nivel }, uRuidoObra: ruido };
+  } else if ((/^Casas_/.test(nome) && /^Casa_/.test(nm)) || (/^Torre_Pav/.test(nome) && nm === 'Torre_parede')) {
+    tipo = 'fachada'; props = { roughness: 0.88 };
+    uniformes = { uPavObra: { value: /^Torre_/.test(nome) ? 2.88 : 2.8 } };
+  } else if (/^Torre_Pav/.test(nome) && /^(Vidro|Caixilho)$/.test(nm)) {
+    props = { roughness: nm === 'Vidro' ? 0.24 : 0.36, envMapIntensity: 0.95 };
+  } else if (nome === 'Grampos') {
+    props = { color: '#7A8086', metalness: 0.55, roughness: 0.4 };
+  } else if (/^(GuardaCorpo_|Revit_Protecao_)/.test(nome)) {
+    props = { color: '#235B3B', metalness: 0.35, roughness: 0.42, envMapIntensity: 0.9 };
+  } else if (nome === 'Postes') {
+    props = nm === 'Luminaria'
+      ? { color: '#B1ACA0', roughness: 0.52, emissive: '#FFF0C8', emissiveIntensity: 0.08 }
+      : { color: '#565C60', metalness: 0.65, roughness: 0.38 };
+  }
+  if (!props) return;
+  const mat = base.clone(); mat.setValues(props);
+  const reg = comFase && FASES_OBJ[nome];
+  if (tipo) {
+    const acabamento = { tipo, uniforms: uniformes || { uRuidoObra: ruido } };
+    if (reg && (reg[nm] || reg['*'])) m.userData.acabamento = acabamento;
+    else materialAcabado(mat, acabamento);
+  }
+  m.material = m.userData.mat0 = mat;
+}
 // objeto -> (nome do material no GLB ou '*' -> regra { chave, modo, terr, cBase, base })
 const VI = { lo: () => VIAS_INI, hi: () => VIAS_FIM };            // frente do viario: Rua Ervalia -> Rua Alianca
 const CA = { lo: () => 0, hi: () => QUADRO };                       // frente do canal: saida -> cabeceira
@@ -416,8 +631,9 @@ for (const t of TRECHOS) {  // 2.1: o trecho em execucao fica parte em vala de t
   FASES_OBJ['Agua_' + t[0]] = { '*': R('canal', 'some', CA) };
   FASES_OBJ['GuardaCorpo_' + t[0]] = { '*': R('canal', 'some', CA) };
 }
-function preparaFases() {
+function preparaFases(root) {
   montaEixoEstacas();
+  montaArvores(root);
   const v = V3();
   // caixa do lote da torre (terraplenagem 6.1): o terreno de projeto ali segue o lote, nao o canal
   const bl = new THREE.Box3();
@@ -430,6 +646,7 @@ function preparaFases() {
   const valorEixo = (x, z) => (eixoX ? x : z);
   for (const [nome, mapa] of Object.entries(FASES_OBJ)) {
     for (const m of malhas(N[nome])) {
+      if (m.geometry.attributes.aEst?.isInstancedBufferAttribute) continue;
       const nm = (m.userData.mat0 && m.userData.mat0.name) || '', reg = mapa[nm] || mapa['*'];
       if (!reg) continue;
       const r = { ...reg };
@@ -440,7 +657,7 @@ function preparaFases() {
       for (let i = 0; i < pos.count; i++) { v.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld); est[i] = r.valor(v.x, v.z); }
       m.geometry.setAttribute('aEst', new THREE.BufferAttribute(est, 1));
       m.userData.fase = r.chave; m.userData.regra = r;
-      m.userData.mat0 = m.material = faseMat(r.base || m.userData.mat0, r);
+      m.userData.mat0 = m.material = faseMat(r.base || m.userData.mat0, r, m.userData.acabamento);
       if (r.terr || r.modo === 'some') m.customDepthMaterial = faseSombra(r);
     }
   }
@@ -449,6 +666,155 @@ function preparaFases() {
     if (/^generico-/.test(nome)) o.visible = false;
     if (/^Carro_\d+/.test(nome)) { const p = new THREE.Box3().setFromObject(o).getCenter(V3()); o.userData.est = estacaDe(p.x, p.z); carros.push(o); }
   }
+}
+// O GLB agrupa troncos e copas por material, com vertices duplicados nas quinas.
+function caixasConexas(m) {
+  const pos = m.geometry.attributes.position, idx = m.geometry.index;
+  const pai = new Int32Array(pos.count), porPos = new Map(), caixas = new Map(), p = V3();
+  for (let i = 0; i < pos.count; i++) {
+    p.fromBufferAttribute(pos, i);
+    const k = `${p.x}|${p.y}|${p.z}`;
+    if (!porPos.has(k)) porPos.set(k, i);
+    pai[i] = porPos.get(k);
+  }
+  const raiz = (i) => { while (pai[i] !== i) { pai[i] = pai[pai[i]]; i = pai[i]; } return i; };
+  const vert = (i) => idx ? idx.getX(i) : i;
+  for (let i = 0, n = idx ? idx.count : pos.count; i < n; i += 3) {
+    const a = raiz(vert(i));
+    pai[raiz(vert(i + 1))] = a; pai[raiz(vert(i + 2))] = a;
+  }
+  for (let i = 0; i < pos.count; i++) {
+    const k = raiz(i);
+    if (!caixas.has(k)) caixas.set(k, new THREE.Box3());
+    caixas.get(k).expandByPoint(p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld));
+  }
+  return [...caixas.values()];
+}
+function geometriaArvore(estreita) {
+  const partes = [];
+  const anexa = (geo, c) => {
+    const n = geo.attributes.position.count, cores = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) c.toArray(cores, i * 3);
+    geo.setAttribute('color', new THREE.BufferAttribute(cores, 3)); partes.push(geo);
+  };
+  anexa(new THREE.CylinderGeometry(0.015, 0.024, 0.65, 5).translate(0, 0.325, 0), new THREE.Color('#67503C'));
+  const volumes = estreita
+    ? [[0, 0.78, 0, 0.54, 0.22], [-0.29, 0.65, 0, 0.51, 0.24], [0.30, 0.68, -0.17, 0.50, 0.24], [0.13, 0.63, 0.34, 0.52, 0.18]]
+    : [[0, 0.80, 0, 0.58, 0.20], [-0.41, 0.64, -0.06, 0.58, 0.19], [0.38, 0.69, -0.21, 0.55, 0.19], [0.18, 0.66, 0.42, 0.55, 0.20], [-0.24, 0.69, -0.40, 0.51, 0.18]];
+  volumes.forEach(([x, y, z, r, ry], i) => {
+    const g = new THREE.SphereGeometry(1, 7, 5).scale(r, ry, 0.94 * r).translate(x, y, z);
+    const tom = 0.72 + 0.28 * sorte(50 + i);
+    anexa(g, new THREE.Color(tom, tom, tom));
+  });
+  const geo = mergeGeometries(partes);
+  for (const g of partes) g.dispose();
+  return geo;
+}
+function montaArvores(root) {
+  for (const nome of ['Arvores', 'Arvores_lote']) {
+    const original = N[nome], mm = malhas(original);
+    const troncos = mm.filter((m) => m.material.name === 'Tronco').flatMap(caixasConexas);
+    const copas = mm.filter((m) => /^Copa_/.test(m.material.name)).flatMap(caixasConexas);
+    if (!troncos.length || !copas.length) continue;
+    const pontos = troncos.map((b) => ({ p: b.getCenter(V3()).setY(b.min.y), copa: null, d: Infinity }));
+    for (const b of copas) {
+      const c = b.getCenter(V3()); let perto = null, dist = Infinity;
+      for (const t of pontos) {
+        const d = (c.x - t.p.x) ** 2 + (c.z - t.p.z) ** 2;
+        if (d < dist) { dist = d; perto = t; }
+      }
+      if (dist < perto.d) { perto.d = dist; perto.copa = b; }
+    }
+    if (pontos.some((t) => !t.copa)) continue;
+    const grupo = new THREE.Group(); grupo.name = nome; grupo.visible = original.visible;
+    const lotes = [[], []];
+    for (const t of pontos) {
+      t.seed = Math.round(t.p.x * 100) + Math.round(t.p.z * 100) * 127;
+      lotes[sorte(t.seed) < 0.44 ? 1 : 0].push(t);
+    }
+    const r = nome === 'Arvores' ? R('calcada', 'some', VI) : null;
+    if (r) { r.lo = r.lo(); r.hi = r.hi(); r.valor = estacaDe; }
+    const base = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92 });
+    const mat = r ? faseMat(base, r) : base;
+    const compila = mat.onBeforeCompile, chave = mat.customProgramCacheKey();
+    mat.onBeforeCompile = (sh, renderer) => {
+      compila.call(mat, sh, renderer);
+      sh.vertexShader = sh.vertexShader.replace('#include <color_vertex>', `#include <color_vertex>
+        #if defined(USE_COLOR) && defined(USE_INSTANCING_COLOR)
+          if (color.r > color.g) vColor.rgb = color.rgb;
+        #endif`);
+    };
+    mat.customProgramCacheKey = () => chave + '-arvore';
+    const pose = new THREE.Object3D(), dimensao = V3(), cor = new THREE.Color();
+    const paleta = ['#4B6536', '#5B743D', '#6B8045', '#526B42', '#AD9150'];
+    lotes.forEach((lote, k) => {
+      if (!lote.length) return;
+      const geo = geometriaArvore(k === 1), est = new Float32Array(lote.length);
+      if (r) geo.setAttribute('aEst', new THREE.InstancedBufferAttribute(est, 1));
+      const im = new THREE.InstancedMesh(geo, mat, lote.length);
+      lote.forEach(({ p, copa, seed }, i) => {
+        est[i] = estacaDe(p.x, p.z);
+        copa.getSize(dimensao);
+        pose.position.copy(root.worldToLocal(p.clone()));
+        pose.rotation.y = sorte(seed + 7) * Math.PI * 2;
+        pose.scale.set(dimensao.x * (0.47 + 0.12 * sorte(seed + 15)), copa.max.y - p.y, dimensao.z * (0.47 + 0.12 * sorte(seed + 23)));
+        pose.updateMatrix(); im.setMatrixAt(i, pose.matrix);
+        cor.set(paleta[sorte(seed + 31) < 0.10 ? 4 : Math.floor(sorte(seed + 49) * 4)]);
+        im.setColorAt(i, cor);
+      });
+      im.castShadow = true; im.receiveShadow = true;
+      im.userData.mat0 = mat;
+      if (r) { im.userData.fase = r.chave; im.customDepthMaterial = faseSombra(r); }
+      grupo.add(im);
+    });
+    root.remove(original); root.add(grupo); N[nome] = grupo;
+  }
+}
+
+const sombraCarros = { malha: null, asfalto: [], poses: [] };
+function preparaCarros() {
+  if (!carros.length) return;
+  const tintas = ['#DADBD6', '#A2A7AC', '#4A5157', '#242628', '#283C54', '#682C39']
+    .map((color) => new THREE.MeshStandardMaterial({ color, roughness: 0.30, metalness: 0.42, envMapIntensity: 1.0 }));
+  const radial = texturaCinza(64, (x, y) => 1 - THREE.MathUtils.smoothstep(Math.hypot(x - 31.5, y - 31.5), 10, 31.5));
+  const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+  const aEst = new Float32Array(carros.map((o) => o.userData.est));
+  geo.setAttribute('aEst', new THREE.InstancedBufferAttribute(aEst, 1));
+  const base = new THREE.MeshBasicMaterial({ color: '#171B19', alphaMap: radial, opacity: 0.46, transparent: true, depthWrite: false });
+  const mat = faseMat(base, { chave: 'sinal', modo: 'some', lo: VIAS_INI, hi: VIAS_FIM });
+  sombraCarros.malha = new THREE.InstancedMesh(geo, mat, carros.length);
+  sombraCarros.asfalto = malhas(N.Avenidas);
+  sombraCarros.poses = carros.map((o, i) => {
+    const p = o.getWorldPosition(V3()), x = V3().setFromMatrixColumn(o.matrixWorld, 0).normalize();
+    const corpo = malhas(o).find((m) => /^Body(?:\.|$)/.test(m.material.name));
+    if (!corpo) return { p, x, medida: V3(4.6, 1, 2) };
+    corpo.material = corpo.userData.mat0 = tintas[Math.floor(sorte(i + 410) * tintas.length)];
+    corpo.geometry.computeBoundingBox();
+    return { p, x, medida: corpo.geometry.boundingBox.getSize(V3()) };
+  });
+  for (const m of sombraCarros.asfalto) m.geometry.computeBoundingBox();
+  scene.add(sombraCarros.malha); posicionaSombrasCarros();
+}
+function posicionaSombrasCarros() {
+  const { malha, poses } = sombraCarros;
+  if (!malha) return;
+  const vias = CANAL.on ? CANAL.asfalto : sombraCarros.asfalto;
+  const baixo = V3(0, -1, 0), inicio = V3(), x = V3(), y = V3(), z = V3(), dim = V3(), pos = V3();
+  const raio = new THREE.Raycaster(inicio, baixo, 0, 4), matriz = new THREE.Matrix4();
+  poses.forEach(({ p, x: frente, medida }, i) => {
+    inicio.copy(p); inicio.y += 2;
+    const h = raio.intersectObjects(vias, false).find((h) => h.face && h.face.normal.y > 0.55);
+    if (!h) matriz.makeScale(0, 0, 0).setPosition(p);
+    else {
+      y.copy(h.face.normal).transformDirection(h.object.matrixWorld);
+      x.copy(frente).addScaledVector(y, -frente.dot(y)).normalize(); z.crossVectors(x, y);
+      pos.copy(h.point).addScaledVector(y, 0.028);
+      dim.set(medida.x * 1.13, 1, medida.z * 1.25);
+      matriz.makeBasis(x, y, z).scale(dim).setPosition(pos);
+    }
+    malha.setMatrixAt(i, matriz);
+  });
+  malha.instanceMatrix.needsUpdate = true; malha.computeBoundingSphere();
 }
 // limite para um avanco f (0..1) da frente que vai de hi para lo (valor >= limite = feito)
 function limiteEm(f, lo, hi) { return f <= 0 ? 1e9 : f >= 0.999 ? -1e9 : hi - f * (hi - lo); }
@@ -602,15 +968,43 @@ function apply(t) {
 // ---- Camada "Canal detalhado (Revit)": modelo conceitual da obra concluída (EIXATO, Revit 2026 -> IFC 4.3 -> GLB), sem 4D.
 // Carrega só quando ligada (canal-revit.glb, ~4 MB). Enquanto ligada, o canal, as avenidas e as travessias da cena do Civil 3D
 // ficam ocultos para não sobrepor as duas geometrias.
-const CANAL = { on: false, grupo: null, carregando: false };
+const CANAL = { on: false, grupo: null, agua: null, pisos: [], asfalto: [], carregando: false };
 window.__canal = () => { const b = (o) => o ? new THREE.Box3().setFromObject(o) : null; return { revit: b(CANAL.grupo), canalCena: b(N['Canal_T06']), terreno: b(N['Terreno']) }; };  // conferência automática
 const CENA_CANAL = /^(Canal_|Agua_|GuardaCorpo_|Avenidas|Calcadas|Travessias|Saida_canal|Agua_saida|Faixas)/;
 function escondeCenaCanal() { for (const n in N) if (CENA_CANAL.test(n)) N[n].visible = false; }
+function preparaCanalRevit(grupo) {
+  grupo.name = 'Canal_Revit'; grupo.updateMatrixWorld(true);
+  for (const m of malhas(grupo)) {
+    m.castShadow = true; m.receiveShadow = true;
+    preparaMaterial(m, m.name);
+    if (/^Revit_(Vias_|Ruas$|Esquinas$|Canal_|Saida$)/.test(m.name)) {
+      m.geometry.computeBoundingBox(); m.userData.pisoRevit = true;
+      CANAL.pisos.push(m);
+      if (/^Revit_(Vias_|Ruas$)/.test(m.name)) CANAL.asfalto.push(m);
+    }
+  }
+  // O Revit nao exporta agua. Reusa as laminas do Civil sem mudar a caixa do GLB.
+  const agua = new THREE.Group();
+  for (const [t, , , , , tipo] of TRECHOS) if (tipo === 'aberto') copiaAgua('Agua_' + t);
+  copiaAgua('Agua_saida');
+  function copiaAgua(nome) {
+    for (const m of malhas(N[nome])) {
+      const a = new THREE.Mesh(m.geometry, m.material);
+      a.matrixAutoUpdate = false; a.matrix.copy(m.matrixWorld); a.receiveShadow = true;
+      preparaMaterial(a, nome, false); agua.add(a);
+    }
+  }
+  CANAL.agua = agua; CANAL.grupo = grupo;
+  scene.add(grupo, agua);
+}
 function ligaCanal(on) {
   const b = document.getElementById('bcanal');
   CANAL.on = on; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
   if (CANAL.grupo) CANAL.grupo.visible = on;
+  if (CANAL.agua) CANAL.agua.visible = on;
   apply(+slider.value);
+  posicionaSombrasCarros();
+  ajustaPisoCaminhada();
   if (on) mostraDica('Canal detalhado (Revit): modelo conceitual da obra concluída, não executivo; esquinas, travessias e saída a jusante.', 6000);
 }
 document.getElementById('bcanal').addEventListener('click', () => {
@@ -620,9 +1014,7 @@ document.getElementById('bcanal').addEventListener('click', () => {
   fetch('canal-revit.glb').then((r) => { if (!r.ok) throw new Error('canal-revit.glb'); return r.arrayBuffer(); })
     .then((buf) => new Promise((ok, erro) => new GLTFLoader().parse(buf, '', ok, erro)))
     .then((g) => {
-      CANAL.grupo = g.scene; CANAL.grupo.name = 'Canal_Revit';
-      CANAL.grupo.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
-      scene.add(CANAL.grupo);
+      preparaCanalRevit(g.scene);
       try { renderer.compile(scene, camera); } catch (e) { /* só otimização */ }
       document.getElementById('bcanal').textContent = 'Canal Revit';
       CANAL.carregando = false; ligaCanal(true);
@@ -661,28 +1053,35 @@ function onModel(g) {
   });
   const byName = (a, b) => a.name.localeCompare(b.name);
   floors.sort(byName); rem.sort(byName);
-  // sem textura, o verde liso satura no three.js: tom de grama mais contido
-  for (const nome of ['Terreno', 'Terreno_hoje', 'Taludes', 'Lote_Rodoanel'])
-    for (const m of malhas(N[nome])) if (m.userData.mat0 && m.userData.mat0.color) { m.userData.mat0.color.set(nome === 'Taludes' ? '#7E9A5E' : nome === 'Lote_Rodoanel' ? '#B4C08E' : '#8AA06A'); m.userData.mat0.roughness = 0.95; }
   scene.add(root);
   root.updateMatrixWorld(true);
-  preparaFases(); montaDetalheSG(root);
-  // pre-compila todos os materiais (inclusive os da frente de obra) para nao engasgar quando aparecem pela primeira vez
-  { const vis = []; root.traverse((o) => { vis.push([o, o.visible]); o.visible = true; });
-    try { renderer.compile(scene, camera); } catch (e) { /* compilacao antecipada e so otimizacao */ }
-    for (const [o, v] of vis) o.visible = v; }
+  preparaPerfisAgua();
+  const quinas = new Map();
+  for (const [nome, o] of Object.entries(N)) for (const m of malhas(o)) {
+    if (/^Casas_/.test(nome)) {
+      if (!quinas.has(m.geometry)) quinas.set(m.geometry, toCreasedNormals(m.geometry, 0.61));
+      m.geometry = quinas.get(m.geometry);
+    }
+    preparaMaterial(m, nome);
+    if (/^Agua_/.test(nome)) m.castShadow = false;
+  }
+  preparaFases(root); preparaCarros(); montaDetalheSG(root);
+  preparaAmbiente();
   // enquadramento pelo terreno (objetos de marcacao vazios, como a agua das galerias, ficam fora da caixa)
   const box = new THREE.Box3().setFromObject(N['Terreno_hoje'] || N['Terreno'] || root);
   const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3());
   const R = Math.max(s.x, s.z);
-  sun.position.set(c.x + R * 0.5, c.y + R * 0.8, c.z + R * 0.6); sun.target.position.copy(c);
-  const sc = sun.shadow.camera; sc.left = -R * 0.7; sc.right = R * 0.7; sc.top = R * 0.7; sc.bottom = -R * 0.7; sc.near = 10; sc.far = R * 3; sc.updateProjectionMatrix();
   controls.target.copy(c);
   resize();
   const d = R * (camera.aspect < 1 ? 1.0 / Math.sqrt(camera.aspect) : 1.12);
   camera.position.set(c.x + d * 0.55, c.y + d * 0.55, c.z + d * 0.6);
-  scene.fog.near = d * 1.4; scene.fog.far = d * 4;
+  scene.fog.near = Math.max(350, d * 1.05); scene.fog.far = Math.max(2200, d * 3.2);  // vista geral sem véu: a névoa começa depois da obra
   controls.update();
+  raioSombras = Math.max(300, R * 0.7); focaSombras(); ceu.position.copy(camera.position);
+  // Pre-compila os materiais da frente antes que aparecam.
+  { const vis = []; root.traverse((o) => { vis.push([o, o.visible]); o.visible = true; });
+    try { renderer.compile(scene, camera); } catch (e) { /* compilacao antecipada e so otimizacao */ }
+    for (const [o, v] of vis) o.visible = v; }
   document.getElementById('msg').hidden = true;
   window.__pronto = true;
   apply(+slider.value);
@@ -708,13 +1107,39 @@ const V3 = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const UP = V3(0, 1, 0);
 const clamp = THREE.MathUtils.clamp;
 const ease = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
-const isTouch = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
 const EYE = 1.7, VOO_DUR = 55;  // altura dos olhos (m); duracao do sobrevoo (s)
 let anim = null, voo = null, andar = null, caminho = null, vistas = [], flow = V3(1, 0, 0), siteC = V3(), siteBox = new THREE.Box3(), dicaT = 0, lookNow = V3();
 let vooDur = VOO_DUR;
 const keys = {}; const joy = { x: 0, y: 0, id: null }; let lookId = null, lookXY = null;
 const GROUND = ['Terreno', 'Terreno_hoje', 'Taludes', 'Avenidas', 'Calcadas', 'Estacionamento_lote', 'Lote_Rodoanel', 'Canal_T01a', 'Canal_T01b', 'Canal_T02', 'Canal_T02b', 'Canal_T04', 'Canal_T05', 'Canal_T07', 'Canal_T09', 'Travessias', 'Ligacoes_viarias'];
 const boxOf = (nomes) => { const b = new THREE.Box3(); let ok = false; for (const n of nomes) if (N[n]) { b.union(new THREE.Box3().setFromObject(N[n])); ok = true; } return ok ? b : null; };
+
+const eixoSombraX = V3().crossVectors(UP, dirSol).normalize();
+const eixoSombraY = V3().crossVectors(dirSol, eixoSombraX);
+const alvoSombra = V3(), dirCamera = V3();
+let raioSombras = 0, alcanceSombra = 0;
+function focaSombras() {
+  if (!raioSombras) return;
+  const aPe = nav.modo === 'andar' && !anim;
+  alvoSombra.copy(controls.enabled ? controls.target : lookNow);
+  if (aPe) {
+    camera.getWorldDirection(dirCamera).setY(0).normalize();
+    alvoSombra.copy(camera.position).addScaledVector(dirCamera, 30);
+  }
+  const dist = camera.position.distanceTo(alvoSombra);
+  const alcance = aPe ? 140 : Math.min(raioSombras, Math.max(160, Math.ceil((dist * 0.62 + 55) / 25) * 25));
+  const passo = 2 * alcance / sun.shadow.mapSize.x;
+  // Alinha o alvo aos texels para a sombra nao tremular durante o movimento.
+  const x = alvoSombra.dot(eixoSombraX), y = alvoSombra.dot(eixoSombraY);
+  alvoSombra.addScaledVector(eixoSombraX, Math.round(x / passo) * passo - x);
+  alvoSombra.addScaledVector(eixoSombraY, Math.round(y / passo) * passo - y);
+  sun.target.position.copy(alvoSombra); sun.position.copy(alvoSombra).addScaledVector(dirSol, 1800);
+  if (alcance === alcanceSombra) return;
+  alcanceSombra = alcance;
+  const sc = sun.shadow.camera, prof = Math.max(380, alcance * 1.5);
+  sc.left = sc.bottom = -alcance; sc.right = sc.top = alcance;
+  sc.near = Math.max(1, 1800 - prof); sc.far = 1800 + prof; sc.updateProjectionMatrix();
+}
 
 function mostraDica(txt, ms = 0) {
   clearTimeout(dicaT); dicaEl.textContent = txt || ''; dicaEl.hidden = !txt;
@@ -829,6 +1254,21 @@ function irVista(i) {
 
 // caminhada: olhos a 1,70 m sobre o chao (terreno, avenidas, calcadas, plato)
 const raio = new THREE.Raycaster();
+function alvosPiso() {
+  const alvos = GROUND.map((n) => N[n]).filter((o) => o && o.visible);
+  if (CANAL.on) alvos.push(...CANAL.pisos);
+  return alvos;
+}
+const normalPiso = V3();
+function faceDePiso(h) {
+  return !h.object.userData.pisoRevit || (h.face && normalPiso.copy(h.face.normal).transformDirection(h.object.matrixWorld).y > 0.55);
+}
+function ehPiso(h) {
+  if (h.object.userData.pisoRevit) return true;
+  let o = h.object;
+  while (o && N[o.name] !== o) o = o.parent;
+  return !!o && GROUND.includes(o.name);
+}
 // parede de edificacao so conta acima do terreno atual: a escavacao expoe a parte enterrada das casas, que nao bloqueia
 const raioH = new THREE.Raycaster();
 function acimaDoChaoAtual(h) {
@@ -838,13 +1278,18 @@ function acimaDoChaoAtual(h) {
   const g = raioH.intersectObject(N.Terreno_hoje, true)[0];
   return !g || h.point.y > g.point.y - 0.3;
 }
-function chaoY(x, z, ref) {
-  const alvos = GROUND.map((n) => N[n]).filter((o) => o && o.visible);
+function chaoY(x, z) {
   raio.set(V3(x, siteBox.max.y + 400, z), V3(0, -1, 0));
-  const hs = reais(raio.intersectObjects(alvos, true));
-  if (!hs.length) return null;
-  // entre os pontos de cima para baixo, o primeiro que nao fique muito acima do pe atual (evita subir em paredes do canal)
-  return hs[0].point.y;
+  const h = reais(raio.intersectObjects(alvosPiso(), true)).find(faceDePiso);
+  return h ? h.point.y : null;
+}
+function ajustaPisoCaminhada() {
+  if (nav.modo !== 'andar') return;
+  const p = anim ? anim.p1 : camera.position;
+  const y = chaoY(p.x, p.z);
+  if (y == null) return;
+  if (anim) { anim.t1.y += y + EYE - p.y; p.y = y + EYE; }
+  else if (andar) { andar.gy = y; p.y = y + EYE; }
 }
 function iniciaCaminhada(pt) {
   nav.salvo = { p: camera.position.clone(), t: controls.target.clone() };
@@ -854,7 +1299,7 @@ function iniciaCaminhada(pt) {
   mostraDica(isTouch ? 'Joystick para andar · arraste a tela para olhar' : 'W A S D ou setas para andar · arraste para olhar · Esc sai', 7000);
   flyTo(eye, look, 2.6, 0, () => {
     const e = new THREE.Euler().setFromQuaternion(camera.quaternion, 'YXZ');
-    andar = { yaw: e.y, pitch: e.x, gy: eye.y - EYE, tg: 0 };
+    andar = { yaw: e.y, pitch: e.x, gy: camera.position.y - EYE, tg: 0 };
     camera.rotation.order = 'YXZ'; camera.near = 0.3; camera.updateProjectionMatrix();
   });
 }
@@ -871,22 +1316,23 @@ function escolherPonto(e) {
   ptr.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
   ray.setFromCamera(ptr, camera);
   const obst = Object.keys(N).filter((n) => /^(Casas_|Torre_Pav|Muros_lote|Faces_grampeadas)/.test(n));
-  const vivos = (nomes) => nomes.map((n) => N[n]).filter((o) => o && o.visible);
-  const nomeDe = (h) => { let o = h.object; while (o && !N[o.name]) o = o.parent; return o ? o.name : ''; };
-  const hs = reais(ray.intersectObjects(vivos([...GROUND, ...obst]), true));
-  if (!hs.length) { mostraDica('Toque sobre o terreno, a via ou o lote', 2500); return; }
-  let pt = hs[0].point.clone();
-  if (!GROUND.includes(nomeDe(hs[0]))) {
+  const alvos = [...alvosPiso(), ...obst.map((n) => N[n]).filter((o) => o.visible)];
+  const hit = (r) => reais(r.intersectObjects(alvos, true)).find(faceDePiso);
+  const h0 = hit(ray);
+  if (!h0) { mostraDica('Toque sobre o terreno, a via ou o lote', 2500); return; }
+  let pt = h0.point.clone();
+  if (!ehPiso(h0)) {
     // tocou numa edificacao: desce no primeiro ponto livre (sem telhado em cima) no sentido da camera
     const back = camera.position.clone().sub(pt).setY(0).normalize(); let achou = null;
     for (let d = 3; d <= 90 && !achou; d += 3) {
       const q = pt.clone().addScaledVector(back, d); raio.set(V3(q.x, siteBox.max.y + 400, q.z), V3(0, -1, 0));
-      const h = reais(raio.intersectObjects(vivos([...GROUND, ...obst]), true))[0];
-      if (h && GROUND.includes(nomeDe(h))) achou = h.point;
+      const h = hit(raio);
+      if (h && ehPiso(h)) achou = h.point;
     }
     if (!achou) { mostraDica('Toque num espaço livre: terreno, via ou lote', 3000); return; }
     pt = achou.clone();
   }
+  if (CANAL.on) pt.y = chaoY(pt.x, pt.z) ?? pt.y;
   // ponto cercado de paredes (dentro de um quarteirao de casas): pede outro ponto
   const alvosC = Object.keys(N).filter((n) => /^(Casas_|Torre_Pav|Muros_lote)/.test(n)).map((n) => N[n]).filter((o) => o.visible);
   let cerc = 0;
@@ -968,6 +1414,7 @@ function navTick(now, dt) {
     andar.tg -= dt;
     if (andar.tg <= 0) { andar.tg = 0.06; const g = chaoY(camera.position.x, camera.position.z); if (g != null) andar.gy = g; }
     camera.position.y += (andar.gy + EYE - camera.position.y) * Math.min(1, dt * 9);
+    if (CANAL.on) camera.position.y = Math.max(camera.position.y, andar.gy + EYE - 0.25);
     camera.rotation.set(andar.pitch, andar.yaw, 0);
   }
 }
@@ -1068,7 +1515,10 @@ function montaDetalheSG(root) {
         const est = new Float32Array(L.length);
         L.forEach((q, i) => { est[i] = estacaDe(q[0], q[2]); });
         geo.setAttribute('aEst', new THREE.InstancedBufferAttribute(est, 1));
-        const mat = faseMat(new THREE.MeshStandardMaterial({ color: '#' + p.cor, roughness: 0.55, metalness: 0.35 }), regra);
+        const aco = /^(placa|porca|arruela)/.test(p.nome || '');
+        const mat = faseMat(new THREE.MeshStandardMaterial(aco
+          ? { color: '#7A8086', roughness: 0.4, metalness: 0.55 }
+          : { color: '#' + p.cor, roughness: 0.55, metalness: 0.35 }), regra);
         const im = new THREE.InstancedMesh(geo, mat, L.length);
         L.forEach((q, i) => {  // quadro local da peca -> cena (E,N,Z -> x,y,z): ex = fora, ey = ao longo da face, ez = cima
           ex.set(q[3], 0, q[4]); ey.set(q[4], 0, -q[3]);
@@ -1198,6 +1648,8 @@ function tick(now) {
   }
   if (DET.ativo) { DET.ctrl.update(); animaDetalhe(dt); renderer.render(DET.scene, DET.cam); marcaDetalhe(); return; }
   if (controls.enabled) controls.update();
+  ceu.position.copy(camera.position); focaSombras();
+  tempoAgua.value += dt;
   atualizaDetalheSG();
   renderer.render(scene, camera);
 }
