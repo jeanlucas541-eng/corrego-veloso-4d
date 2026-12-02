@@ -988,7 +988,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else if (n === 'Avenidas' || n === 'Taludes') {
     h = '<h2>Avenidas marginais</h2>Da Rua Aliança (galeria T03) à Rua Ervália, com travessias nas ruas Gomes e Buritu. Pista de 6,0 m e passeio de 2,0 m de cada lado (folha 1.26) e taludes 1,5H:1V até o terreno. Perfil com rampas constantes (máximo 7,45 %). Item 4 do cronograma: meses 26 a 33.';
   } else if (n === 'Faces_grampeadas' || n === 'Grampos') {
-    h = '<h2>Solo grampeado da cabeceira</h2>De 0 a 345 m (faixa em rocha da folha 1.23, até a Rua Nova Aliança). Edital: 3.000 m² de face e 1.610 grampos Ø16 mm; no modelo, os cortes sobre o terreno levantado somam 962 m² de face e 379 grampos na malha de 1,0 m. Grampos, 8,0 m, 20° abaixo da horizontal, malha de 1,0 × 1,0 m; face em concreto projetado, inclinação 1,35H:1V e altura de até 11,3 m. Parâmetros do anteprojeto de contenção (folha 1.23), sem dimensionamento. Item 2.6 do cronograma: meses 12 a 25.';
+    h = '<h2>Solo grampeado da cabeceira</h2>De 0 a 345 m (faixa em rocha da folha 1.23, até a Rua Nova Aliança). Edital: 3.000 m² de face e 1.610 grampos Ø16 mm; no modelo, os cortes sobre o terreno levantado somam 962 m² de face e 379 grampos na malha de 1,0 m. Grampos, 8,0 m, 15° abaixo da horizontal, malha de 1,0 × 1,0 m; face em concreto projetado, inclinação 1,35H:1V e altura de até 11,3 m. Parâmetros do anteprojeto de contenção (folha 1.23), sem dimensionamento. Item 2.6 do cronograma: meses 12 a 25.';
   } else if (n === 'Muros_lote') {
     h = '<h2>Muro de arrimo na divisa do lote</h2>Onde a terraplenagem do lote encontra a divisa fora do terreno vizinho, o desnível fica num muro: 260 m com mais de 1,15 m de altura, até 8,0 m, no modelo. O orçamento do edital prevê 4 muros em concreto armado sobre estacas hélice contínua Ø30 cm, 166 m. Geometria conceitual, sem dimensionamento. Item 6.2 do cronograma: meses 7 a 10.';
   } else if (n === 'Ligacoes_viarias') {
@@ -1063,8 +1063,8 @@ window.__sg = () => ({ detalhe: SG.grupo ? SG.grupo.visible : null, n: SG.pts.le
 // concreto projetado em corte, marcadores numerados e rotulo Edital / Premissa / Hipotese em cada item.
 const DET = { ativo: false, pronto: false, scene: null, cam: null, ctrl: null, expl: 0, alvoExpl: 0, itens: {}, carregando: false };
 const DET_ITENS = [
-  ['Placa de aço 150×150×12 mm, assentada paralela à face', 'pr'], ['Arruela cônica (cunha): apoia a porca perpendicular à barra, que faz 33,5° com a normal da face', 'pr'],
-  ['Porca sextavada, chave de 24 mm', 'pr'], ['Barra de aço Ø16 mm, L = 8,00 m, 20° abaixo da horizontal, malha 1,0 × 1,0 m (folha 1.23; MC 2.6.4)', 'ed'],
+  ['Placa de aço 150×150×12 mm, assentada paralela à face', 'pr'], ['Arruela cônica (cunha): apoia a porca perpendicular à barra, que faz 38,5° com a normal da face', 'pr'],
+  ['Porca sextavada, chave de 24 mm', 'pr'], ['Barra de aço Ø16 mm, L = 8,00 m, malha 1,0 × 1,0 m (folha 1.23); 15° abaixo da horizontal, ângulo informado pelo projetista (a folha 1.23 lê 20°)', 'ed'],
   ['Calda de cimento no furo Ø100 mm', 'pr'], ['Centralizador PVC, a cada 2,0 m', 'pr'],
   ['Concreto projetado e = 10 cm (item 2.6.6); tela não modelada', 'ed'], ['Barbacã PVC Ø50 mm: 416 un no edital (item 2.6.3), posição não documentada', 'hi'],
 ];
@@ -1084,7 +1084,7 @@ async function montaDetalhe() {
     const sc = new THREE.Scene(); sc.background = new THREE.Color('#14261C');
     sc.add(new THREE.HemisphereLight('#E6EFE9', '#3B4A40', 1.25)); const dl = new THREE.DirectionalLight('#ffffff', 2.0); dl.position.set(2, 3, 2); sc.add(dl);
     const tpl = new THREE.Group(); tpl.rotation.x = -Math.PI / 2; sc.add(tpl);  // quadro da peca (Z para cima) -> cena (Y para cima)
-    const b = Math.atan(1 / 1.35), a = (20 * Math.PI) / 180;
+    const b = Math.atan(1 / 1.35), a = (15 * Math.PI) / 180;
     const Nf = V3(Math.sin(b), 0, Math.cos(b)), U = V3(Math.cos(a), 0, Math.sin(a));  // normal da face; eixo do grampo (para fora do macico)
     const cz = Math.abs(Nf.dot(U)), s0 = 0.012 / cz, delta = 0.02 * Math.tan(Math.acos(cz));
     const std = (cor, extra = {}) => new THREE.MeshStandardMaterial({ color: cor, roughness: 0.5, metalness: 0.4, ...extra });
