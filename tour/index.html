@@ -1,0 +1,794 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14261C">
+  <title>Apartamento tipo — Conjunto Habitacional Rodoanel</title>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&amp;family=Poppins:wght@500;600;700&amp;display=swap">
+  <style>
+    :root {
+      --fundo: #14261c;
+      --verde: #1bae70;
+      --texto: #fff;
+      --texto-suave: #d8e5dc;
+      --painel: rgba(20, 38, 28, .94);
+      --borda: rgba(255, 255, 255, .26);
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; overflow: hidden; }
+    body {
+      margin: 0;
+      background: var(--fundo);
+      color: var(--texto);
+      font: 600 14px/1.4 "Open Sans", Arial, sans-serif;
+    }
+
+    button, a { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    button:focus, a:focus, #vista:focus {
+      outline: 2px solid #93f2c7;
+      outline-offset: 2px;
+    }
+    [hidden] { display: none !important; }
+
+    #tour, #vista, #hotspots, #fade { position: absolute; inset: 0; }
+    #tour { position: fixed; }
+    #vista, #hotspots, #fade { top: 0; right: 0; bottom: 0; left: 0; }
+    #tour { top: 0; right: 0; bottom: 0; left: 0; }
+    #vista {
+      overflow: hidden;
+      cursor: grab;
+      touch-action: none;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    #vista.arrastando { cursor: grabbing; }
+    #vista:focus { outline-offset: -4px; }
+    #vista canvas { display: block; width: 100%; height: 100%; }
+    #hotspots { overflow: hidden; pointer-events: none; }
+    #hotspots.inativo { visibility: hidden; }
+
+    #fade {
+      z-index: 2;
+      background: var(--fundo);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 200ms ease-in-out;
+    }
+    #fade.coberto { opacity: 1; }
+
+    .cabecalho, .comodos, .aviso, .sensor-aviso { position: absolute; z-index: 3; }
+    .cabecalho {
+      top: 16px;
+      right: 16px;
+      left: 16px;
+      top: calc(16px + env(safe-area-inset-top));
+      right: calc(16px + env(safe-area-inset-right));
+      left: calc(16px + env(safe-area-inset-left));
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      pointer-events: none;
+    }
+
+    .titulo {
+      min-width: 0;
+      padding: 12px 16px;
+      border-left: 3px solid var(--verde);
+      border-radius: 0 8px 8px 0;
+      background: var(--painel);
+    }
+    h1 {
+      margin: 0 0 3px;
+      font: 600 19px/1.25 Poppins, "Open Sans", sans-serif;
+    }
+    .titulo p { margin: 0; color: var(--texto-suave); font-size: 12px; }
+
+    .acoes { display: flex; align-items: flex-start; margin-left: 10px; }
+    .acoes > * + * { margin-left: 8px; }
+    .controle, .comodo, #repetir {
+      min-height: 44px;
+      padding: 9px 12px;
+      border: 1px solid var(--borda);
+      border-radius: 7px;
+      background: var(--painel);
+      line-height: 1.15;
+    }
+    .controle { display: flex; align-items: center; text-decoration: none; pointer-events: auto; }
+    .controle:hover, .comodo:hover, #repetir:hover { border-color: var(--verde); }
+    .controle[aria-pressed="true"], .comodo[aria-current="true"] {
+      border-color: var(--verde);
+      background: var(--verde);
+      color: #0c2418;
+      font-weight: 700;
+    }
+
+    .comodos {
+      bottom: 16px;
+      left: 50%;
+      bottom: calc(16px + env(safe-area-inset-bottom));
+      width: calc(100% - 24px);
+      max-width: 620px;
+      padding: 5px;
+      transform: translateX(-50%);
+      border: 1px solid var(--borda);
+      border-radius: 11px;
+      background: var(--painel);
+      display: flex;
+    }
+    .comodo { flex: 1 1 0; min-width: 0; padding: 6px 3px; background: transparent; }
+    .comodo + .comodo { margin-left: 4px; }
+
+    .hotspot {
+      position: absolute;
+      top: 0;
+      left: 0;
+      padding: 0;
+      border: 0;
+      border-radius: 50%;
+      background: transparent;
+      pointer-events: auto;
+    }
+    .hotspot-seta {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border: 1px solid rgba(255, 255, 255, .85);
+      border-radius: 50%;
+      background: rgba(255, 255, 255, .85);
+      color: #14261c;
+      font: 700 23px/1 Arial, sans-serif;
+    }
+    .hotspot:hover .hotspot-seta, .hotspot:focus .hotspot-seta { background: #93f2c7; }
+    .hotspot-rotulo {
+      position: absolute;
+      top: calc(100% + 3px);
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 3px 8px;
+      border-radius: 5px;
+      background: var(--painel);
+      white-space: nowrap;
+      font-size: 12px;
+    }
+
+    .aviso {
+      top: 50%;
+      left: 50%;
+      width: calc(100% - 32px);
+      max-width: 380px;
+      padding: 12px 16px;
+      transform: translate(-50%, -50%);
+      border: 1px solid var(--borda);
+      border-radius: 9px;
+      background: var(--painel);
+      text-align: center;
+    }
+    .aviso p { margin: 0; overflow-wrap: break-word; }
+    #repetir { margin-top: 8px; }
+    progress { display: block; width: 100%; height: 8px; margin: 8px 0 0; accent-color: var(--verde); }
+    .sensor-aviso {
+      top: 105px;
+      top: calc(105px + env(safe-area-inset-top));
+      right: 16px;
+      right: calc(16px + env(safe-area-inset-right));
+      max-width: 240px;
+      margin: 0;
+      padding: 7px 12px;
+      border-radius: 7px;
+      background: var(--painel);
+      font-size: 12px;
+    }
+
+    @media (max-width: 660px) {
+      .cabecalho { flex-wrap: wrap; }
+      .titulo { width: 100%; padding: 9px 11px; }
+      h1 { font-size: 16px; }
+      .acoes { margin: 6px 0 0 auto; }
+      .sensor-aviso {
+        top: 160px;
+        top: calc(160px + env(safe-area-inset-top));
+      }
+      .comodo { font-size: 11px; }
+    }
+
+    @media (orientation: landscape) and (max-height: 480px) {
+      .cabecalho { flex-wrap: nowrap; }
+      .titulo { width: auto; padding: 6px 10px; }
+      h1 { font-size: 15px; }
+      .acoes { margin: 0 0 0 8px; }
+      .comodos { bottom: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+      .sensor-aviso { top: 90px; top: calc(90px + env(safe-area-inset-top)); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #fade { transition: none; }
+    }
+  </style>
+</head>
+<body>
+  <main id="tour">
+    <div id="vista" tabindex="0" role="region" aria-label="Vista panorâmica. Arraste ou use as setas para girar. Use a roda, a pinça ou as teclas mais e menos para ampliar.">
+      <div id="hotspots" aria-label="Passagens para outros cômodos"></div>
+    </div>
+    <div id="fade" aria-hidden="true"></div>
+
+    <header class="cabecalho">
+      <div class="titulo">
+        <h1>Apartamento tipo — Conjunto Habitacional Rodoanel</h1>
+        <p>2 dormitórios · 42 m² úteis · modelo BIM conceitual</p>
+      </div>
+      <div class="acoes">
+        <a class="controle" href="../index.html">← Voltar à maquete</a>
+        <a class="controle" href="tour.mp4" target="_blank" rel="noopener">▶ Vídeo do tour</a>
+        <button id="giroscopio" class="controle" type="button" aria-pressed="false" hidden>Giroscópio</button>
+      </div>
+    </header>
+
+    <p id="sensor-aviso" class="sensor-aviso" role="status" hidden></p>
+    <div id="aviso" class="aviso">
+      <p id="estado" role="status">Carregando o tour…</p>
+      <progress id="progresso" aria-label="Carregamento do tour"></progress>
+      <button id="repetir" type="button" hidden>Tentar novamente</button>
+    </div>
+    <nav id="comodos" class="comodos" aria-label="Cômodos"></nav>
+    <noscript><p class="aviso">Ative o JavaScript para abrir o tour virtual.</p></noscript>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+  <script>
+    // Ângulos em graus. Yaw 0 olha para −Z, yaw positivo vira à direita
+    // e pitch positivo sobe. Ajuste a vista inicial e as passagens de cada JPG.
+    var TOUR = {
+  "sala": {
+    "arquivo": "panoramas/sala.jpg",
+    "rotulo": "Sala",
+    "inicio_yaw": 172.3,
+    "inicio_pitch": -6,
+    "hotspots": [
+      {
+        "para": "cozinha",
+        "yaw": 172.3,
+        "pitch": -12
+      },
+      {
+        "para": "dorm01",
+        "yaw": -139.7,
+        "pitch": -12
+      },
+      {
+        "para": "dorm02",
+        "yaw": 132.4,
+        "pitch": -12
+      }
+    ]
+  },
+  "cozinha": {
+    "arquivo": "panoramas/cozinha.jpg",
+    "rotulo": "Cozinha",
+    "inicio_yaw": -7.7,
+    "inicio_pitch": -8,
+    "hotspots": [
+      {
+        "para": "sala",
+        "yaw": -7.7,
+        "pitch": -12
+      },
+      {
+        "para": "banho",
+        "yaw": -84.7,
+        "pitch": -12
+      },
+      {
+        "para": "dorm01",
+        "yaw": -49.2,
+        "pitch": -12
+      }
+    ]
+  },
+  "dorm01": {
+    "arquivo": "panoramas/dorm01.jpg",
+    "rotulo": "Dormitório 1",
+    "inicio_yaw": -53.7,
+    "inicio_pitch": -6,
+    "hotspots": [
+      {
+        "para": "sala",
+        "yaw": 114.1,
+        "pitch": -12
+      }
+    ]
+  },
+  "dorm02": {
+    "arquivo": "panoramas/dorm02.jpg",
+    "rotulo": "Dormitório 2",
+    "inicio_yaw": 136.3,
+    "inicio_pitch": -6,
+    "hotspots": [
+      {
+        "para": "sala",
+        "yaw": -157.7,
+        "pitch": -12
+      }
+    ]
+  },
+  "banho": {
+    "arquivo": "panoramas/banho.jpg",
+    "rotulo": "Banheiro",
+    "inicio_yaw": -114.2,
+    "inicio_pitch": -38,
+    "hotspots": [
+      {
+        "para": "cozinha",
+        "yaw": 65.8,
+        "pitch": -12
+      }
+    ]
+  }
+};
+
+    (function () {
+      'use strict';
+
+      var T = window.THREE;
+      var vista = document.getElementById('vista');
+      var camada = document.getElementById('hotspots');
+      var fade = document.getElementById('fade');
+      var barra = document.getElementById('comodos');
+      var aviso = document.getElementById('aviso');
+      var estado = document.getElementById('estado');
+      var progresso = document.getElementById('progresso');
+      var repetir = document.getElementById('repetir');
+      var botaoGiro = document.getElementById('giroscopio');
+      var avisoGiro = document.getElementById('sensor-aviso');
+      var nomes = Object.keys(TOUR);
+      var botoes = {};
+      var marcadores = [];
+      var largura = 1;
+      var altura = 1;
+      var yaw = 0;
+      var pitch = 0;
+      var rad = Math.PI / 180;
+      var pedido = 0;
+      var destino = null;
+      var falhou = null;
+      var imagens = {};
+      var renderer, cena, camera, material, direcao, projecao;
+      var api = window.__tour = { ativo: null, ir: ir };
+
+      function limitar(valor, minimo, maximo) {
+        return Math.max(minimo, Math.min(maximo, valor));
+      }
+
+      function mostrarAviso(texto, carregando, podeRepetir) {
+        estado.textContent = texto;
+        progresso.hidden = !carregando;
+        repetir.hidden = !podeRepetir;
+        aviso.hidden = !texto;
+      }
+
+      function vetor(azimute, elevacao, raio, resultado) {
+        var horizontal = raio * Math.cos(elevacao * rad);
+        return resultado.set(
+          horizontal * Math.sin(azimute * rad),
+          raio * Math.sin(elevacao * rad),
+          -horizontal * Math.cos(azimute * rad)
+        );
+      }
+
+      nomes.forEach(function (nome) {
+        var botao = document.createElement('button');
+        botao.type = 'button';
+        botao.className = 'comodo';
+        botao.textContent = TOUR[nome].rotulo;
+        botao.addEventListener('click', function () { ir(nome); });
+        barra.appendChild(botao);
+        botoes[nome] = botao;
+      });
+
+      repetir.addEventListener('click', function () { ir(falhou); });
+
+      if (!T) {
+        mostrarAviso('O Three.js não carregou. Verifique a conexão e recarregue a página.', false, false);
+        return;
+      }
+
+      try {
+        renderer = new T.WebGLRenderer({ antialias: true, alpha: true });
+      } catch (erro) {
+        mostrarAviso('Este navegador não conseguiu iniciar o WebGL para exibir o tour.', false, false);
+        return;
+      }
+
+      renderer.setClearColor(0x14261c, 1);
+      renderer.domElement.setAttribute('aria-hidden', 'true');
+      vista.insertBefore(renderer.domElement, camada);
+      cena = new T.Scene();
+      camera = new T.PerspectiveCamera(65, 1, 0.1, 100);
+      direcao = new T.Vector3();
+      projecao = new T.Vector3();
+
+      // Espelhar a esfera em X põe as faces para dentro e orienta o JPG.
+      var esfera = new T.SphereGeometry(50, 64, 40);
+      esfera.scale(-1, 1, 1);
+      material = new T.MeshBasicMaterial();
+      var panorama = new T.Mesh(esfera, material);
+      panorama.visible = false;
+      cena.add(panorama);
+
+      function redimensionar() {
+        largura = Math.max(1, vista.clientWidth);
+        altura = Math.max(1, vista.clientHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setSize(largura, altura, false);
+        camera.aspect = largura / altura;
+        camera.updateProjectionMatrix();
+      }
+
+      function carregarImagem(nome) {
+        if (imagens[nome]) return imagens[nome];
+
+        imagens[nome] = new Promise(function (resolver, rejeitar) {
+          var imagem = new Image();
+          var limite = window.setTimeout(function () {
+            imagem.src = '';
+            concluir(new Error('Tempo de carregamento excedido'));
+          }, 20000);
+
+          function concluir(erro) {
+            window.clearTimeout(limite);
+            imagem.onload = imagem.onerror = null;
+            if (erro) rejeitar(erro);
+            else resolver(imagem);
+          }
+
+          imagem.onload = function () { concluir(); };
+          imagem.onerror = function () { concluir(new Error('JPG indisponível')); };
+          imagem.src = TOUR[nome].arquivo;
+        }).catch(function (erro) {
+          delete imagens[nome];
+          throw erro;
+        });
+
+        return imagens[nome];
+      }
+
+      function montarHotspots(nome) {
+        camada.textContent = '';
+        marcadores = TOUR[nome].hotspots.map(function (ligacao) {
+          var botao = document.createElement('button');
+          var seta = document.createElement('span');
+          var rotulo = document.createElement('span');
+          botao.type = 'button';
+          botao.className = 'hotspot';
+          botao.hidden = true;
+          botao.setAttribute('aria-label', 'Ir para ' + TOUR[ligacao.para].rotulo);
+          seta.className = 'hotspot-seta';
+          seta.setAttribute('aria-hidden', 'true');
+          seta.textContent = '↗';
+          rotulo.className = 'hotspot-rotulo';
+          rotulo.textContent = TOUR[ligacao.para].rotulo;
+          botao.appendChild(seta);
+          botao.appendChild(rotulo);
+          botao.addEventListener('click', function () { ir(ligacao.para); });
+          camada.appendChild(botao);
+          return { botao: botao, posicao: vetor(ligacao.yaw, ligacao.pitch, 45, new T.Vector3()) };
+        });
+      }
+
+      function trocarPanorama(nome, textura) {
+        if (material.map) material.map.dispose();
+        material.map = textura;
+        material.needsUpdate = true;
+        panorama.visible = true;
+        if (api.ativo) botoes[api.ativo].removeAttribute('aria-current');
+        api.ativo = nome;
+        botoes[nome].setAttribute('aria-current', 'true');
+        yaw = TOUR[nome].inicio_yaw;
+        pitch = TOUR[nome].inicio_pitch || 0;
+        orientarGiro = true;
+        montarHotspots(nome);
+      }
+
+      function esperar(ms) {
+        return new Promise(function (resolver) { window.setTimeout(resolver, ms); });
+      }
+
+      // O último pedido prevalece, inclusive durante uma troca em andamento.
+      // ir() resolve true quando a troca termina e false se falhar ou for substituída.
+      function ir(nome) {
+        if (!renderer || !Object.prototype.hasOwnProperty.call(TOUR, nome)) return Promise.resolve(false);
+        if (destino && destino.nome === nome) return destino.tarefa;
+
+        var atual = ++pedido;
+        falhou = null;
+        destino = null;
+        fade.classList.remove('coberto');
+        camada.classList.remove('inativo');
+
+        if (nome === api.ativo) {
+          mostrarAviso('', false, false);
+          return Promise.resolve(true);
+        }
+
+        mostrarAviso('Carregando ' + TOUR[nome].rotulo + '…', true, false);
+        var reduzir = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var meiaTransicao = reduzir || !api.ativo ? 0 : 200;
+        var tarefa = carregarImagem(nome).then(function (imagem) {
+          if (atual !== pedido) return false;
+
+          // Envia a textura à GPU antes de encobrir o cômodo já visível.
+          var textura = new T.Texture(imagem);
+          textura.colorSpace = T.SRGBColorSpace;
+          textura.needsUpdate = true;
+          try {
+            renderer.initTexture(textura);
+          } catch (erro) {
+            textura.dispose();
+            throw erro;
+          }
+
+          mostrarAviso('', false, false);
+          if (meiaTransicao) {
+            if (camada.contains(document.activeElement)) botoes[nome].focus();
+            camada.classList.add('inativo');
+            fade.classList.add('coberto');
+          }
+          return esperar(meiaTransicao).then(function () {
+            if (atual !== pedido) {
+              textura.dispose();
+              return false;
+            }
+            trocarPanorama(nome, textura);
+            atualizarCena();
+            fade.classList.remove('coberto');
+            return esperar(meiaTransicao).then(function () {
+              if (atual !== pedido) return false;
+              camada.classList.remove('inativo');
+              destino = null;
+
+              // Antecipa o primeiro destino configurado; na Sala, é a Cozinha.
+              var proximo = TOUR[nome].hotspots[0];
+              if (proximo) carregarImagem(proximo.para).catch(function () {});
+              return true;
+            });
+          });
+        }).catch(function () {
+          if (atual === pedido) {
+            destino = null;
+            falhou = nome;
+            fade.classList.remove('coberto');
+            camada.classList.remove('inativo');
+            mostrarAviso('Não foi possível exibir ' + TOUR[nome].rotulo + '. Confira ' + TOUR[nome].arquivo + '.', false, true);
+          }
+          return false;
+        });
+
+        destino = { nome: nome, tarefa: tarefa };
+        return tarefa;
+      }
+
+      // Controles manuais com eventos de toque independentes de Pointer Events.
+      var mouse = null;
+      var toque = null;
+      function girar(dx, dy) {
+        var escala = camera.fov / altura;
+        yaw = (yaw - dx * escala) % 360;
+        pitch = limitar(pitch + dy * escala, -85, 85);
+      }
+      function zoom(fov) {
+        camera.fov = limitar(fov, 40, 90);
+        camera.updateProjectionMatrix();
+      }
+      function iniciarArrasto() {
+        if (giroAtivo) pararGiro();
+        vista.classList.add('arrastando');
+      }
+
+      vista.addEventListener('mousedown', function (evento) {
+        if (evento.button !== 0 || camada.contains(evento.target)) return;
+        mouse = { x: evento.clientX, y: evento.clientY };
+        vista.focus();
+        iniciarArrasto();
+        evento.preventDefault();
+      });
+      window.addEventListener('mousemove', function (evento) {
+        if (!mouse) return;
+        girar(evento.clientX - mouse.x, evento.clientY - mouse.y);
+        mouse = { x: evento.clientX, y: evento.clientY };
+      });
+      function soltarMouse() {
+        mouse = null;
+        vista.classList.remove('arrastando');
+      }
+      window.addEventListener('mouseup', soltarMouse);
+      window.addEventListener('blur', soltarMouse);
+
+      function medirToques(lista) {
+        var a = lista[0];
+        if (!a) return null;
+        var b = lista[1];
+        var dx = b ? a.clientX - b.clientX : 0;
+        var dy = b ? a.clientY - b.clientY : 0;
+        return { x: a.clientX, y: a.clientY, distancia: Math.sqrt(dx * dx + dy * dy) };
+      }
+      vista.addEventListener('touchstart', function (evento) {
+        if (camada.contains(evento.target) && !toque && evento.touches.length === 1) return;
+        toque = medirToques(evento.touches);
+        evento.preventDefault();
+      }, { passive: false });
+      vista.addEventListener('touchmove', function (evento) {
+        if (!toque) return;
+        var novo = medirToques(evento.touches);
+        if (!novo) return;
+        if (novo.distancia && toque.distancia) {
+          // A razão entre as distâncias mantém a ampliação proporcional à pinça.
+          var tangente = Math.tan(camera.fov * rad / 2) * toque.distancia / novo.distancia;
+          zoom(2 * Math.atan(tangente) / rad);
+        } else if (!novo.distancia && !toque.distancia) {
+          iniciarArrasto();
+          girar(novo.x - toque.x, novo.y - toque.y);
+        }
+        toque = novo;
+        evento.preventDefault();
+      }, { passive: false });
+      function soltarToque(evento) {
+        if (!toque) return;
+        toque = medirToques(evento.touches);
+        vista.classList.remove('arrastando');
+      }
+      vista.addEventListener('touchend', soltarToque);
+      vista.addEventListener('touchcancel', soltarToque);
+
+      vista.addEventListener('wheel', function (evento) {
+        evento.preventDefault();
+        var unidade = evento.deltaMode === 1 ? 16 : evento.deltaMode === 2 ? altura : 1;
+        zoom(camera.fov + limitar(evento.deltaY * unidade * .045, -12, 12));
+      }, { passive: false });
+
+      vista.addEventListener('keydown', function (evento) {
+        if (evento.target !== vista) return;
+        var movimentos = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, 4], ArrowDown: [0, -4] };
+        if (movimentos[evento.key]) {
+          if (giroAtivo) pararGiro();
+          yaw = (yaw + movimentos[evento.key][0]) % 360;
+          pitch = limitar(pitch + movimentos[evento.key][1], -85, 85);
+        } else if (evento.key === '+' || evento.key === '=') {
+          zoom(camera.fov - 4);
+        } else if (evento.key === '-') {
+          zoom(camera.fov + 4);
+        } else {
+          return;
+        }
+        evento.preventDefault();
+      });
+
+      // Converte a orientação do aparelho para a câmera e ajusta a rotação
+      // da tela. A primeira leitura mantém o enquadramento que o visitante vê.
+      var sensor = null;
+      var giroAtivo = false;
+      var orientarGiro = true;
+      var anguloAnterior;
+      var prazoGiro;
+      var euler = new T.Euler();
+      var eixoZ = new T.Vector3(0, 0, 1);
+      var correcaoAparelho = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -Math.PI / 2);
+      var correcaoTela = new T.Quaternion();
+      var orientacao = new T.Quaternion();
+      var alinhamento = new T.Quaternion();
+
+      function receberSensor(evento) {
+        if (!Number.isFinite(evento.alpha) || !Number.isFinite(evento.beta) || !Number.isFinite(evento.gamma)) return;
+        sensor = evento;
+        window.clearTimeout(prazoGiro);
+      }
+
+      function pararGiro() {
+        giroAtivo = false;
+        sensor = null;
+        window.clearTimeout(prazoGiro);
+        window.removeEventListener('deviceorientation', receberSensor);
+        botaoGiro.setAttribute('aria-pressed', 'false');
+      }
+
+      function mensagemGiro(texto) {
+        avisoGiro.textContent = texto;
+        avisoGiro.hidden = !texto;
+      }
+
+      function iniciarGiro() {
+        giroAtivo = true;
+        orientarGiro = true;
+        botaoGiro.setAttribute('aria-pressed', 'true');
+        window.addEventListener('deviceorientation', receberSensor);
+        prazoGiro = window.setTimeout(function () {
+          pararGiro();
+          mensagemGiro('O aparelho não enviou dados de orientação.');
+        }, 3000);
+      }
+
+      if (window.DeviceOrientationEvent) botaoGiro.hidden = false;
+      botaoGiro.addEventListener('click', function () {
+        mensagemGiro('');
+        if (giroAtivo) {
+          pararGiro();
+          return;
+        }
+        if (typeof window.DeviceOrientationEvent.requestPermission === 'function') {
+          // No iOS, o pedido precisa acontecer diretamente no clique.
+          botaoGiro.disabled = true;
+          window.DeviceOrientationEvent.requestPermission().then(function (permissao) {
+            botaoGiro.disabled = false;
+            if (permissao === 'granted') iniciarGiro();
+            else mensagemGiro('Permissão para usar o giroscópio não concedida.');
+          }).catch(function () {
+            botaoGiro.disabled = false;
+            mensagemGiro('Não foi possível acessar o giroscópio neste navegador.');
+          });
+        } else {
+          iniciarGiro();
+        }
+      });
+
+      function atualizarCamera() {
+        if (!sensor) {
+          camera.lookAt(vetor(yaw, pitch, 1, direcao));
+          return;
+        }
+        var tela = window.screen.orientation;
+        var angulo = tela && typeof tela.angle === 'number' ? tela.angle : (window.orientation || 0);
+        euler.set(sensor.beta * rad, sensor.alpha * rad, -sensor.gamma * rad, 'YXZ');
+        orientacao.setFromEuler(euler);
+        orientacao.multiply(correcaoAparelho);
+        orientacao.multiply(correcaoTela.setFromAxisAngle(eixoZ, -angulo * rad));
+        if (orientarGiro) {
+          camera.lookAt(vetor(yaw, pitch, 1, direcao));
+        }
+        if (orientarGiro || angulo !== anguloAnterior) {
+          alinhamento.copy(camera.quaternion).multiply(orientacao.invert());
+          orientacao.invert();
+          orientarGiro = false;
+          anguloAnterior = angulo;
+        }
+        camera.quaternion.copy(alinhamento).multiply(orientacao);
+        camera.getWorldDirection(direcao);
+        yaw = Math.atan2(direcao.x, -direcao.z) / rad;
+        pitch = limitar(Math.asin(limitar(direcao.y, -1, 1)) / rad, -85, 85);
+      }
+
+      function atualizarCena() {
+        atualizarCamera();
+        renderer.render(cena, camera);
+
+        // A projeção da esfera em botões HTML mantém seta e rótulo de frente.
+        marcadores.forEach(function (marcador) {
+          projecao.copy(marcador.posicao).project(camera);
+          var visivel = projecao.z > -1 && projecao.z < 1 &&
+            Math.abs(projecao.x) < 1 && Math.abs(projecao.y) < 1;
+          marcador.botao.hidden = !visivel;
+          if (visivel) {
+            var x = (projecao.x + 1) * largura / 2;
+            var y = (1 - projecao.y) * altura / 2;
+            marcador.botao.style.transform = 'translate(' + x + 'px,' + y + 'px) translate(-50%,-50%)';
+          }
+        });
+      }
+
+      function animar() {
+        window.requestAnimationFrame(animar);
+        atualizarCena();
+      }
+
+      window.addEventListener('resize', redimensionar);
+      window.addEventListener('orientationchange', redimensionar);
+      redimensionar();
+      animar();
+      ir('sala');
+    }());
+  </script>
+</body>
+</html>
