@@ -182,6 +182,8 @@ input[type=range] { width: 100%; accent-color: var(--green); }
     <span><i class="sw" style="background:#9DA19C"></i>Torre em estrutura (item 7.4)</span>
     <span><i class="sw" style="background:#F1EFEA"></i>Torre com fechamento (item 7.6)</span>
     <span class="nota-leg">Torre: altura proporcional ao avanço de 7.4 e fachada ao de 7.6 (interpolação conceitual até haver cronograma da estrutura); elevadores (7.5) nos meses 32 e 33</span>
+    <b class="lg">Canal detalhado (Revit)</b>
+    <span class="nota-leg">Botão "Canal Revit": modelo conceitual do Revit (plug-in EIXATO) a partir do Civil 3D, com a obra concluída: calha e galerias com lastro, mísulas e tabuleiro; travessias T06 e T08 como mini ponte (cabeceiras com guarda-rodas); New Jersey nas marginais; pavimento em camadas, sarjeta, guia e calçada; esquinas das ruas Gomes e Buritu com raio de 6 m; saída a jusante com avental, alas e enrocamento. Não é projeto executivo.</span>
     <p class="fora"><b>Fora da maquete:</b> rocha a montante (prancha DES001), barreira New Jersey (item 5.1), estacas dos muros do lote (item 6.2), microdrenagem (itens 2.2 a 2.5), esgoto (item 3), ruas do entorno e as casas do trecho final. Depois de 835 m o terreno é estimado (sem levantamento topográfico; seções-tipo da folha 1.27).</p>
   </div>
   </div>
@@ -206,6 +208,7 @@ input[type=range] { width: 100%; accent-color: var(--green); }
       <button class="nb pri" id="bvoo" type="button">▶ Sobrevoar</button>
       <button class="nb" id="bandar" type="button">Caminhar</button>
       <button class="nb" id="bvistas" type="button" aria-expanded="false" aria-controls="vistas">Vistas ▴</button>
+      <button class="nb" id="bcanal" type="button" aria-pressed="false" title="Canal detalhado (Revit): modelo conceitual da obra concluída">Canal Revit</button>
     </div>
   </div>
   <div class="panel compacto" id="panel">
@@ -592,8 +595,40 @@ function apply(t) {
   const nEst = Math.round(est * floors.length), nFech = Math.round(fech * floors.length);
   floors.forEach((o, i) => { o.visible = i < nEst; pinta(o, i < nFech ? null : M_ESTR); });
   mostra('Torre_Cobertura', est >= 0.999); mostra('Arvores_lote', fech >= 0.999);
+  if (CANAL.on) escondeCenaCanal();
   drawCurve(t);
 }
+
+// ---- Camada "Canal detalhado (Revit)": modelo conceitual da obra concluída (EIXATO, Revit 2026 -> IFC 4.3 -> GLB), sem 4D.
+// Carrega só quando ligada (canal-revit.glb, ~4 MB). Enquanto ligada, o canal, as avenidas e as travessias da cena do Civil 3D
+// ficam ocultos para não sobrepor as duas geometrias.
+const CANAL = { on: false, grupo: null, carregando: false };
+window.__canal = () => { const b = (o) => o ? new THREE.Box3().setFromObject(o) : null; return { revit: b(CANAL.grupo), canalCena: b(N['Canal_T06']), terreno: b(N['Terreno']) }; };  // conferência automática
+const CENA_CANAL = /^(Canal_|Agua_|GuardaCorpo_|Avenidas|Calcadas|Travessias|Saida_canal|Agua_saida|Faixas)/;
+function escondeCenaCanal() { for (const n in N) if (CENA_CANAL.test(n)) N[n].visible = false; }
+function ligaCanal(on) {
+  const b = document.getElementById('bcanal');
+  CANAL.on = on; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+  if (CANAL.grupo) CANAL.grupo.visible = on;
+  apply(+slider.value);
+  if (on) mostraDica('Canal detalhado (Revit): modelo conceitual da obra concluída, não executivo; esquinas, travessias e saída a jusante.', 6000);
+}
+document.getElementById('bcanal').addEventListener('click', () => {
+  if (CANAL.carregando) return;
+  if (CANAL.grupo || CANAL.on) { ligaCanal(!CANAL.on); return; }
+  CANAL.carregando = true; document.getElementById('bcanal').textContent = 'Carregando…';
+  fetch('canal-revit.glb').then((r) => { if (!r.ok) throw new Error('canal-revit.glb'); return r.arrayBuffer(); })
+    .then((buf) => new Promise((ok, erro) => new GLTFLoader().parse(buf, '', ok, erro)))
+    .then((g) => {
+      CANAL.grupo = g.scene; CANAL.grupo.name = 'Canal_Revit';
+      CANAL.grupo.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      scene.add(CANAL.grupo);
+      try { renderer.compile(scene, camera); } catch (e) { /* só otimização */ }
+      document.getElementById('bcanal').textContent = 'Canal Revit';
+      CANAL.carregando = false; ligaCanal(true);
+    })
+    .catch((e) => { CANAL.carregando = false; document.getElementById('bcanal').textContent = 'Canal Revit'; mostraDica('Não foi possível abrir o canal do Revit: ' + e.message, 5000); });
+});
 
 Promise.all([
   fetch('cff.json').then((r) => { if (!r.ok) throw new Error('cronograma não encontrado'); return r.json(); }),
