@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Pavimento tipo BIM</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --fundo:#e9e4da; --tinta:#1f2a24; --sutil:#5d665f; --cartao:#fbfaf6; --linha:#d6cfc1; --acento:#2f6b4f; --af:#1a73d9; --es:#8c6239; --ve:#8a8f94; --ele:#f08c1a; }
+  html,body { margin:0; height:100%; background:var(--fundo); color:var(--tinta); font:15px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; overflow:hidden; }
+  #c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  header { position:fixed; left:max(10px, env(safe-area-inset-left)); top:max(10px, env(safe-area-inset-top)); right:10px; display:flex; flex-direction:column; gap:6px; pointer-events:none; }
+  .linha { display:flex; gap:6px; flex-wrap:wrap; align-items:center; }
+  header h1 { font-size:15px; margin:0 4px 0 0; background:var(--cartao); padding:5px 10px; border-radius:8px; border:1px solid var(--linha); pointer-events:auto; }
+  .bt { pointer-events:auto; background:var(--cartao); border:1px solid var(--linha); color:var(--tinta); border-radius:8px; padding:5px 9px; font:inherit; font-size:14px; cursor:pointer; }
+  .bt[aria-pressed="true"] { background:var(--acento); color:#fff; border-color:var(--acento); }
+  .chip { border-radius:16px; font-size:13px; padding:4px 10px; }
+  .chip[aria-pressed="false"] { color:var(--sutil); text-decoration:line-through; }
+  .pt { display:inline-block; width:8px; height:8px; border-radius:50%; margin-left:3px; vertical-align:middle; }
+  [hidden] { display:none !important; }
+  #ficha { box-sizing:border-box; position:fixed; right:10px; bottom:max(10px, env(safe-area-inset-bottom)); width:min(390px, calc(100% - 20px)); max-height:55vh; overflow:auto; background:var(--cartao); border:1px solid var(--linha); border-radius:12px; padding:12px 14px; box-shadow:0 6px 24px #0002; display:none; }
+  #ficha h2 { font-size:16px; margin:0 0 2px; }
+  #ficha .sub { color:var(--sutil); font-size:13px; margin-bottom:8px; }
+  #ficha table { width:100%; border-collapse:collapse; font-size:13px; }
+  #ficha td { padding:3px 0; border-bottom:1px solid var(--linha); vertical-align:top; }
+  #ficha td:last-child { text-align:right; white-space:nowrap; padding-left:8px; }
+  #ficha td.grupo, #ficha td.grupo:last-child { font-weight:600; padding-top:8px; text-align:left; }
+  #ficha td:first-child { overflow-wrap:anywhere; }
+  #ficha .mem { display:block; font-size:11px; color:var(--sutil); }
+  .tag { display:inline-block; font-size:11px; padding:1px 6px; border-radius:10px; background:#e2ddd1; color:var(--sutil); }
+  .tag.medido { background:#dce9df; color:#2f6b4f; } .tag.premissa { background:#f4e6cf; color:#8a5a12; }
+  .tag.pendente { background:#f1dada; color:#8a2f2f; } .tag.regra, .tag.do-traçado { background:#dfe6f1; color:#2f4f7a; }
+  .aviso { font-size:11px; color:var(--sutil); margin-top:8px; }
+  #fechar { float:right; }
+  #rodape { position:fixed; left:max(10px, env(safe-area-inset-left)); bottom:max(10px, env(safe-area-inset-bottom)); display:flex; flex-direction:column; gap:6px; align-items:flex-start; pointer-events:none; }
+  #status { background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:5px 9px; font-size:12px; max-width:min(420px, calc(100vw - 20px)); pointer-events:auto; }
+  #mapa { width:min(240px, 46vw); height:auto; background:var(--cartao); border:1px solid var(--linha); border-radius:10px; pointer-events:auto; touch-action:manipulation; }
+  #mapa .amb { fill:#ece6da; } #mapa .parede { fill:#3b423d; }
+  #mapa .un { cursor:pointer; } #mapa .un .amb { fill:#e3dccd; } #mapa .un:hover .amb, #mapa .un.ativa .amb { fill:#b9d3c2; }
+  #mapa .un01 .amb { fill:#cfe0d4; }
+  #mapa .comodo { cursor:pointer; } #mapa .comodo .amb { fill:#eee8dc; } #mapa .comodo.ativa .amb, #mapa .comodo:hover .amb { fill:#b9d3c2; }
+  #mapa text { font-weight:600; font-family:system-ui, sans-serif; fill:var(--tinta); text-anchor:middle; dominant-baseline:middle; pointer-events:none; }
+  #mapa .ponto { fill:#fff; stroke:var(--acento); pointer-events:none; } #mapa .alvo { fill:transparent; cursor:pointer; }
+  #mapa .cam { fill:#c2410c; } #mapa .cone { fill:#c2410c55; } #mapa .olhar { fill:none; stroke:#c2410c; }
+  #mapa .parede, #mapa .cam, #mapa .cone, #mapa .olhar { pointer-events:none; }
+  #status.com-aviso { cursor:pointer; text-decoration:underline dotted; }
+  #legenda { font-size:12px; background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:3px 8px; pointer-events:auto; }
+  body.ficha-aberta #rodape { display:none; }
+  @media (min-width:900px) { body.ficha-aberta #rodape { display:flex; } }
+  @media (max-width:600px) { #ficha { max-height:46vh; } header h1 { font-size:13px; } .bt { font-size:13px; } .chip { font-size:12px; padding:3px 8px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<header>
+  <div class="linha">
+    <h1 id="titulo">Pavimento tipo</h1>
+    <button class="bt" id="bPav" aria-pressed="true">Pavimento</button>
+    <button class="bt" id="bApto" aria-pressed="false">Apto 01</button>
+    <button class="bt" id="bResumo" hidden>Resumo</button>
+  </div>
+  <div class="linha" id="chips" hidden>
+    <button class="bt chip" data-cat="arq" aria-pressed="true">Arquitetura</button>
+    <button class="bt chip" data-cat="est" aria-pressed="true">Estrutura</button>
+    <button class="bt chip" data-cat="hid" aria-pressed="true">Hidrossanitário<span class="pt" style="background:var(--af)"></span><span class="pt" style="background:var(--es)"></span><span class="pt" style="background:var(--ve)"></span></button>
+    <button class="bt chip" data-cat="ele" aria-pressed="true">Elétrica<span class="pt" style="background:var(--ele)"></span></button>
+    <button class="bt chip" data-cat="mob" aria-pressed="true">Mobiliário</button>
+    <button class="bt" id="bBim" aria-pressed="false">Visão BIM</button>
+    <button class="bt" id="bTeto" aria-pressed="false">Teto</button>
+  </div>
+</header>
+<div id="ficha"></div>
+<div id="rodape">
+  <div id="legenda" hidden>Instalações conceituais: <span class="pt" style="background:var(--af)"></span> água fria <span class="pt" style="background:var(--es)"></span> esgoto <span class="pt" style="background:var(--ve)"></span> ventilação <span class="pt" style="background:var(--ele)"></span> elétrica</div>
+  <div id="status">Carregando…</div>
+  <svg id="mapa" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Minimapa da planta"></svg>
+</div>
+<script type="module">
+const st = document.getElementById("status");
+window.addEventListener("error", e => { st.textContent = "Erro: " + e.message; });
+const THREE = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/+esm");
+const { OrbitControls } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/controls/OrbitControls.js/+esm");
+const { GLTFLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js/+esm");
+const { DRACOLoader } = await import("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/DRACOLoader.js/+esm");
+const draco = new DRACOLoader().setDecoderPath("https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/libs/draco/gltf/");
+
+const Q = new URLSearchParams(location.search);
+const ARQ = Q.get("glb") || "predio-pavtipo.glb";
+const cv = document.getElementById("c");
+const r = new THREE.WebGLRenderer({ canvas: cv, antialias: true });
+r.setPixelRatio(Math.min(devicePixelRatio, 2));
+r.outputColorSpace = THREE.SRGBColorSpace;
+r.toneMapping = THREE.NoToneMapping; // a luz assada já vem com a transformação de cor do Cycles (AgX)
+const cena = new THREE.Scene();
+cena.background = new THREE.Color(0xe9e4da);
+const cam = new THREE.PerspectiveCamera(50, 1, 0.05, 500);
+const ctl = new OrbitControls(cam, cv);
+ctl.enableDamping = true;
+cena.add(new THREE.HemisphereLight(0xffffff, 0xb9b2a4, 1.6));
+const sol = new THREE.DirectionalLight(0xfff3e0, 1.4); sol.position.set(-10, 25, -8); cena.add(sol);
+
+function ajusta() { const w = innerWidth, h = innerHeight; r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+addEventListener("resize", ajusta); ajusta();
+
+const [gltf, dados] = await Promise.all([
+  new GLTFLoader().setDRACOLoader(draco).loadAsync(ARQ, ev => { if (ev.total) st.textContent = `Carregando ${Math.round(100 * ev.loaded / ev.total)}%`; }),
+  fetch("predio-dados.json").then(x => x.json()),
+]);
+const raiz = gltf.scene; cena.add(raiz);
+
+// classificação de cada malha: peça IFC (guid), unidade, chip de disciplina e se é instalação embutida
+const EMBUTIDO = ["Tubulações", "Eletrodutos", "Quadro", "Hidrômetro", "Registros"];
+const PAREDE = ["Alvenaria estrutural", "Vedação", "Revestimentos", "Drywall", "Lajes e pisos", "Laje estrutural"];
+function categoria(el, decor) {
+  if (!el) return decor ? "mob" : "arq";
+  if (["Mobiliário", "Eletrodomésticos e bancadas"].includes(el.grupo)) return "mob";
+  if (el.disciplina === "Estrutura") return "est";
+  if (el.disciplina === "Elétrica") return "ele";
+  if (["Água fria", "Esgoto", "Ventilação"].includes(el.disciplina)) return "hid";
+  return "arq";
+}
+const porGuid = new Map(); const malhas = []; let teto = null;
+raiz.traverse(o => {
+  if (!o.isMesh) return;
+  let g = null, decor = false; // o GLTFLoader põe os extras no nó; peça com vários materiais vira grupo com malhas filhas
+  for (let a = o; a; a = a.parent) {
+    if (!g) g = (a.userData && a.userData.guid) || (dados.elementos[a.name] ? a.name : null);
+    if (a.name && a.name.startsWith("decor")) decor = true;
+  }
+  const el = g && dados.elementos[g];
+  o.userData.g = g;
+  o.userData.u = el ? el.unidade || null : (decor ? "01" : null);
+  o.userData.cat = categoria(el, decor);
+  o.userData.embutido = !!(el && EMBUTIDO.includes(el.grupo));
+  o.userData.parede = !!(el && PAREDE.includes(el.grupo));
+  o.userData.forro = !!(el && /forro/i.test(el.tipo || "")); // forro rebaixado segue o botão Teto (a face de cima saiu escura no bake)
+  if (g) porGuid.set(g, [...(porGuid.get(g) || []), o]);
+  if (o.name.startsWith("Teto")) teto = o;
+  // peça sem unidade no IFC (janelas, núcleo, lajes gerais): no modo Unidade só entra se estiver no recorte do apto 01
+  const bx = new THREE.Box3().setFromObject(o), cx = (bx.min.x + bx.max.x) / 2, cy = -(bx.min.z + bx.max.z) / 2;
+  const dentro = cx > -0.4 && cx < 8.7 && cy > -0.6 && cy < 6.25;
+  const laje = !!(el && ["Lajes e pisos", "Laje estrutural"].includes(el.grupo)) && bx.max.x > -0.2 && bx.min.x < 8.5 && -bx.max.z < 6.1 && -bx.min.z > -0.5;
+  o.userData.noApto = o.userData.u === "01" || (!o.userData.u && (dentro || laje));
+  o.material = o.material.clone(); o.userData.base = o.material.clone();
+  malhas.push(o);
+});
+
+// estado da tela
+const S = { modo: "pavimento", bim: false, teto: false, cats: { arq: true, est: true, hid: true, ele: true, mob: true } };
+const $ = id => document.getElementById(id);
+const bPav = $("bPav"), bApto = $("bApto"), bResumo = $("bResumo"), bBim = $("bBim"), bTeto = $("bTeto"), chips = $("chips"), ficha = $("ficha");
+
+// recorte do apto 01 (planta x -0,45…8,75; y -0,65…6,30): no modo Unidade lajes e pisos gerais não passam da unidade
+const RECORTE = { x0: -0.45, x1: 8.75, y0: -0.65, y1: 6.3 };
+const planosApto = [new THREE.Plane(new THREE.Vector3(1, 0, 0), -RECORTE.x0), new THREE.Plane(new THREE.Vector3(-1, 0, 0), RECORTE.x1),
+  new THREE.Plane(new THREE.Vector3(0, 0, 1), RECORTE.y1), new THREE.Plane(new THREE.Vector3(0, 0, -1), -RECORTE.y0)];
+const noRecorte = v => v.x >= RECORTE.x0 && v.x <= RECORTE.x1 && -v.z >= RECORTE.y0 && -v.z <= RECORTE.y1;
+function aplica() {
+  const uni = S.modo === "unidade";
+  r.clippingPlanes = uni ? planosApto : [];
+  for (const o of malhas) {
+    let v = true;
+    if (o === teto) v = uni && S.teto && S.cats.arq; // teto e forro são Arquitetura e seguem também o botão Teto
+    else if (o.userData.forro) v = uni && S.teto && S.cats.arq && o.userData.noApto;
+    else if (uni) v = S.cats[o.userData.cat] && o.userData.noApto && (!o.userData.embutido || S.bim);
+    else v = !o.userData.embutido; // no pavimento as instalações ficam dentro das paredes
+    o.visible = v;
+    if (o.userData.parede) { const t = uni && S.bim; o.material.transparent = t; o.material.opacity = t ? 0.18 : 1; o.material.depthWrite = !t; o.material.needsUpdate = true; }
+  }
+  bPav.setAttribute("aria-pressed", !uni); bApto.setAttribute("aria-pressed", uni);
+  bResumo.hidden = !uni || !(dados.unidades && dados.unidades["01"]); chips.hidden = !uni; $("legenda").hidden = !(uni && S.bim);
+  bBim.setAttribute("aria-pressed", S.bim); bTeto.setAttribute("aria-pressed", S.teto);
+  for (const c of chips.querySelectorAll("[data-cat]")) c.setAttribute("aria-pressed", S.cats[c.dataset.cat]);
+  $("titulo").textContent = uni ? "Apto 01 · unidade BIM" : "Pavimento tipo · 8 unidades";
+  if (sel.length && !sel.some(o => o.visible)) fecha(); // peça selecionada sumiu com o filtro
+  orienta();
+}
+const avisos = dados.meta.avisos || [];
+function orienta() {
+  st.textContent = (S.modo === "unidade" ? "Toque numa peça para ver a ficha · cômodos no minimapa" : "Toque numa unidade na cena ou no minimapa")
+    + (avisos.length ? ` · ${avisos.length} aviso do modelo` : "");
+  st.classList.toggle("com-aviso", avisos.length > 0);
+}
+let stToque = false; // só abre se o toque começou no status (o "click" sintético de um toque na cena não conta)
+st.addEventListener("pointerdown", () => { stToque = true; });
+cv.addEventListener("pointerdown", () => { stToque = false; });
+st.onclick = () => { if (!stToque) return; stToque = false; if (avisos.length) abre(`<h2>Avisos do modelo</h2><div class="sub">gerados na exportação dos dados</div>${avisos.map(a => `<p style="font-size:13px">${esc(a)}</p>`).join("")}<div class="aviso">${esc(dados.meta.aviso)}</div>`); };
+
+// câmera: voo suave até um alvo
+let voo = null;
+ctl.addEventListener("start", () => { voo = null; }); // gesto do usuário cancela o voo
+function zeraInercia() { ctl.enableDamping = false; ctl.update(); ctl.enableDamping = true; } // descarta giro residual antes de um voo
+function voa(alvo, pos, ms = 700) { zeraInercia(); voo = { t0: performance.now(), ms, a0: ctl.target.clone(), p0: cam.position.clone(), a1: alvo, p1: pos }; }
+function passoVoo() {
+  if (!voo) return;
+  const k = Math.min(1, (performance.now() - voo.t0) / voo.ms), s = k * k * (3 - 2 * k);
+  ctl.target.lerpVectors(voo.a0, voo.a1, s); cam.position.lerpVectors(voo.p0, voo.p1, s);
+  if (k >= 1) voo = null;
+}
+// coordenadas: planta do Revit (x, y) em metros; glTF com Y para cima e Z = -y; no minimapa (x, -y) = (x, z) do glTF
+function caixaPlanta(tris) { let a = [1e9, 1e9, -1e9, -1e9]; for (let i = 0; i < tris.length; i += 2) { a = [Math.min(a[0], tris[i]), Math.min(a[1], tris[i + 1]), Math.max(a[2], tris[i]), Math.max(a[3], tris[i + 1])]; } return a; }
+// distância para a esfera de raio R caber no menor campo de visão (vertical ou horizontal), com folga para os painéis
+function distancia(R) {
+  const v = THREE.MathUtils.degToRad(cam.fov), h = 2 * Math.atan(Math.tan(v / 2) * cam.aspect);
+  // no retrato cabeçalho e rodapé ocupam ~40% da altura: a esfera precisa caber na faixa útil
+  const util = cam.aspect < 1 ? 0.62 : 0.8;
+  return R / Math.sin(Math.min(v * util, h) / 2);
+}
+function enquadraPlanta(b, altura, imediato) {
+  const c = new THREE.Vector3((b[0] + b[2]) / 2, altura / 2, -(b[1] + b[3]) / 2);
+  const dir = new THREE.Vector3(0.42, 0.78, 0.52).normalize();
+  // ajuste pela projeção dos 8 cantos: a caixa ocupa a faixa útil da tela (cabeçalho em cima, minimapa embaixo)
+  // faixa útil medida pelos painéis reais: cabeçalho em cima; rodapé (status + minimapa) embaixo no retrato, à esquerda na paisagem
+  const H = innerHeight, W = innerWidth, topo = document.querySelector("header").getBoundingClientRect().bottom;
+  const r0 = $("rodape").getBoundingClientRect(), rod = r0.height ? r0 : { top: H * 0.72, right: W * 0.3 }; // rodapé oculto com a ficha aberta
+  const y1 = Math.min(0.9, 1 - 2 * topo / H - 0.06);
+  const lim = cam.aspect < 1 ? { x0: -0.92, x1: 0.92, y0: Math.max(-0.9, 1 - 2 * rod.top / H + 0.06), y1 }
+                             : { x0: Math.max(-0.9, -1 + 2 * rod.right / W + 0.04), x1: 0.94, y0: -0.9, y1 };
+  const cantos = []; for (const x of [b[0], b[2]]) for (const y of [b[1], b[3]]) for (const z of [0, altura]) cantos.push(new THREE.Vector3(x, z, -y));
+  let d = distancia(Math.hypot(b[2] - b[0], b[3] - b[1], altura) / 2);
+  const cx0 = cam.position.clone(), q0 = cam.quaternion.clone(), direita = new THREE.Vector3(), cima = new THREE.Vector3();
+  // distância e deslocamento ajustados juntos e revalidados a cada passo pela reprojeção dos 8 cantos
+  for (let i = 0; i < 12; i++) {
+    cam.position.copy(c).addScaledVector(dir, d); cam.lookAt(c); cam.updateMatrixWorld();
+    const ps = cantos.map(v => v.clone().project(cam)); const xs = ps.map(v => v.x), ys = ps.map(v => v.y);
+    const [ax, bx, ay, by] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const vt = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * d;
+    direita.setFromMatrixColumn(cam.matrixWorld, 0); cima.setFromMatrixColumn(cam.matrixWorld, 1);
+    c.addScaledVector(direita, ((ax + bx) / 2 - (lim.x0 + lim.x1) / 2) * vt * cam.aspect).addScaledVector(cima, ((ay + by) / 2 - (lim.y0 + lim.y1) / 2) * vt);
+    d *= Math.max((bx - ax) / (lim.x1 - lim.x0), (by - ay) / (lim.y1 - lim.y0)) * (i > 8 ? 1.02 : 1); // folga final de 2%
+  }
+  cam.position.copy(cx0); cam.quaternion.copy(q0);
+  centroUtil.set((lim.x0 + lim.x1) / 2, (lim.y0 + lim.y1) / 2); // onde o usuário olha de fato (minimapa)
+  const p = c.clone().addScaledVector(dir, d);
+  if (imediato) { ctl.target.copy(c); cam.position.copy(p); ctl.update(); } else voa(c, p);
+}
+const APTO01 = [-0.2, -0.5, 8.5, 6.1];
+const andar = caixaPlanta(dados.espacos.flatMap(e => e.triangulos));
+function enquadra(apto, imediato) { enquadraPlanta(apto ? APTO01 : andar, 2.7, imediato); }
+let retrato = innerWidth < innerHeight; // ao girar o aparelho, reenquadra o modo atual
+addEventListener("resize", () => { const r2 = innerWidth < innerHeight; if (r2 !== retrato) { retrato = r2; voo = null; enquadra(S.modo === "unidade", true); } });
+
+function entra(u) {
+  fecha();
+  if (u && u !== "01") return cartaoUnidade(u);
+  S.modo = "unidade"; aplica(); desenhaMapa(); enquadra(true);
+}
+function sai() { fecha(); S.modo = "pavimento"; aplica(); desenhaMapa(); enquadra(false); }
+bPav.onclick = sai; bApto.onclick = () => entra("01");
+bBim.onclick = () => { S.bim = !S.bim; aplica(); };
+bTeto.onclick = () => { S.teto = !S.teto; aplica(); };
+for (const c of chips.querySelectorAll("[data-cat]")) c.onclick = () => { S.cats[c.dataset.cat] = !S.cats[c.dataset.cat]; aplica(); };
+
+// fichas e painéis
+const fmt = (v, d = 2) => (v == null ? "—" : Number(v).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tag = o => o ? ` <span class="tag ${esc(String(o).split(" ")[0] === "do" ? "do-traçado" : String(o).split(" ")[0])}">${esc(o)}</span>` : "";
+const linha = (a, b, o = "", mem = "") => `<tr><td>${a}${tag(o)}${mem ? `<span class="mem">${esc(mem)}</span>` : ""}</td><td>${b}</td></tr>`;
+let sel = []; const realce = new THREE.Color(0x2f6b4f);
+function limpaSel() { for (const o of sel) { o.material.color.copy(o.userData.base.color); if (o.material.emissive) o.material.emissive.setRGB(0, 0, 0); } sel = []; }
+function abre(h) { ficha.innerHTML = `<button class="bt" id="fechar" aria-label="Fechar">×</button>` + h; ficha.style.display = "block"; ficha.scrollTop = 0; document.body.classList.add("ficha-aberta"); $("fechar").onclick = fecha; }
+function fecha() { ficha.style.display = "none"; document.body.classList.remove("ficha-aberta"); limpaSel(); for (const n of $("mapa").querySelectorAll(".ativa")) n.classList.remove("ativa"); }
+
+function mostra(g) {
+  const e = dados.elementos[g] || {}; const d = dados.detalhes[g];
+  let h = `<h2>${esc(e.jl_id ? e.jl_id + " · " : "")}${esc(e.grupo)}</h2>`;
+  h += `<div class="sub">${esc(e.tipo || e.nome)} <span class="tag">${esc(e.disciplina)}</span>${e.unidade ? ` <span class="tag">apto ${esc(e.unidade)}</span>` : ""}</div><table>`;
+  if (e.qto) h += linha("Comprimento × altura", `${fmt(e.qto.comprimento_m)} × ${fmt(e.qto.altura_m)} m`, "medido") + linha("Área líquida", `${fmt(e.qto.area_liquida_m2)} m²`, "medido") + linha("Volume líquido", `${fmt(e.qto.volume_liquido_m3, 3)} m³`, "medido");
+  if (e.camadas) h += `<tr><td colspan="2" class="grupo">Camadas</td></tr>` + e.camadas.map(c => linha(esc(c.material), `${fmt((c.espessura_m || 0) * 100, 1)} cm`)).join("");
+  if (d && d.tipo === "parede_piloto") {
+    h += `<tr><td colspan="2" class="grupo">Serviços (parede piloto)</td></tr>`;
+    for (const s of d.servicos || []) h += linha(esc(s.descricao || s.servico), `${fmt(s.quantidade, 2)} ${esc(s.unidade).replace("m2", "m²").replace("m3", "m³")}`, s.origem);
+    h += linha("Custo", d.custo && d.custo.total != null ? `R$ ${fmt(d.custo.total)}` : "pendente (sem referência SINAPI)");
+  }
+  if (d && d.tipo === "trecho") {
+    h += linha("Sistema · DN", `${esc(d.sistema)} · ${esc(d.dn_mm)} mm`, "premissa") + linha("Comprimento", `${fmt(d.comprimento_m)} m`, "do traçado") + linha("Observação", esc(d.observacao));
+    for (const i of d.interfaces || []) h += linha("Interface a validar", esc(i.tipo), "regra");
+  }
+  if (d && d.tipo === "ponto") for (const [k, v] of Object.entries(d)) if (!["tipo", "xyz", "classe", "nome"].includes(k)) h += linha(esc(k), esc(v), "premissa");
+  if (d && (d.tipo === "trecho" || d.tipo === "ponto") && dados.meta.premissas_mep) h += `<tr><td colspan="2"><details><summary>Premissas de lançamento</summary>${[].concat(dados.meta.premissas_mep).map(x => `<div>${esc(typeof x === "string" ? x : JSON.stringify(x))}</div>`).join("")}</details></td></tr>`;
+  if (e.mep && !d) for (const [k, v] of Object.entries(e.mep)) h += linha(esc(k), esc(v));
+  h += `</table><div class="aviso">${esc(dados.meta.aviso)} · GlobalId ${esc(g)}</div>`;
+  abre(h);
+}
+function resumo() {
+  const u = dados.unidades && dados.unidades["01"]; if (!u) return abre("<h2>Resumo indisponível</h2><p>Os dados desta versão não trazem o resumo da unidade.</p>"); let h = `<h2>Resumo da unidade</h2><div class="sub">${esc(u.titulo)}</div><table>`; let grupo = "";
+  for (const i of u.itens) {
+    if (i.grupo !== grupo) { grupo = i.grupo; h += `<tr><td colspan="2" class="grupo">${esc(grupo)}</td></tr>`; }
+    const v = i.valor == null ? "pendente" : `${fmt(i.valor, i.un === "un" ? 0 : 2)} ${esc(i.un)}`;
+    h += linha(esc(i.item), v, i.origem, i.memoria || "");
+  }
+  h += `</table><div class="aviso">medido = quantidade do modelo IFC · do traçado = comprimento do traçado conceitual · premissa = lançamento a validar · regra = verificação automática · pendente = sem base. ${esc(dados.meta.aviso)}</div>`;
+  abre(h);
+}
+bResumo.onclick = resumo;
+function cartaoUnidade(u) {
+  const amb = dados.espacos.filter(e => e.unidade === u);
+  const n = Object.values(dados.elementos).filter(e => e.unidade === u).length;
+  abre(`<h2>Apto ${esc(u)}</h2><div class="sub">Mesmo pavimento tipo</div><table>`
+    + linha("Ambientes (IfcSpace)", `${amb.length} (${amb.filter(e => e.area_m2 != null).length} com piso medido)`, "medido")
+    + linha("Peças modeladas com ficha", n, "medido")
+    + `</table><p style="font-size:13px">Nesta demonstração o detalhamento BIM (instalações, serviços e resumo de quantidades) foi feito só no apto 01.</p>`
+    + `<button class="bt" id="irApto">Abrir apto 01</button>`);
+  $("irApto").onclick = () => entra("01");
+  for (const n of $("mapa").querySelectorAll(`.un[data-u="${u}"]`)) n.classList.add("ativa");
+}
+
+// minimapa SVG a partir dos triângulos reais da planta (IfcSpace e IfcWall)
+const NS = "http://www.w3.org/2000/svg", mapa = $("mapa");
+const caminho = t => { let s = ""; for (let i = 0; i < t.length; i += 6) s += `M${t[i]} ${-t[i + 1]}L${t[i + 2]} ${-t[i + 3]}L${t[i + 4]} ${-t[i + 5]}Z`; return s; };
+const el = (tag, at, pai) => { const n = document.createElementNS(NS, tag); for (const k in at) n.setAttribute(k, at[k]); if (pai) pai.appendChild(n); return n; };
+const paredesTri = Object.values(dados.planta_paredes || {});
+let marcaCam = null, cone = null;
+function desenhaMapa() {
+  mapa.textContent = "";
+  const uni = S.modo === "unidade", m = 0.6;
+  const b = uni ? [-0.8, -0.2, 8.6, 6.3] : andar;
+  mapa.setAttribute("viewBox", `${b[0] - m} ${-b[3] - m} ${b[2] - b[0] + 2 * m} ${b[3] - b[1] + 2 * m}`);
+  const fonte = uni ? 0.42 : 1.3;
+  if (!uni) {
+    const grupos = {};
+    for (const e of dados.espacos) (grupos[e.unidade] = grupos[e.unidade] || []).push(e);
+    for (const [u, es] of Object.entries(grupos)) {
+      const tris = es.flatMap(e => e.triangulos);
+      if (u === "comum") { el("path", { d: caminho(tris), class: "amb" }, mapa); continue; }
+      const g = el("g", { class: `un un${u}`, "data-u": u }, mapa);
+      el("path", { d: caminho(tris), class: "amb" }, g);
+      g.addEventListener("click", () => entra(u));
+    }
+  } else {
+    for (const e of dados.espacos.filter(e => e.unidade === "01")) {
+      const g = el("g", { class: "comodo", "data-guid": e.guid }, mapa);
+      if (e.triangulos.length) el("path", { d: caminho(e.triangulos), class: "amb" }, g);
+      g.addEventListener("click", () => focaComodo(e.guid));
+    }
+  }
+  el("path", { d: paredesTri.map(caminho).join(""), class: "parede" }, mapa);
+  if (!uni) {
+    const grupos = {};
+    for (const e of dados.espacos) if (e.unidade !== "comum") (grupos[e.unidade] = grupos[e.unidade] || []).push(...e.triangulos);
+    for (const [u, t] of Object.entries(grupos)) { const c = caixaPlanta(t); const tx = el("text", { x: (c[0] + c[2]) / 2, y: -(c[1] + c[3]) / 2, "font-size": fonte }, mapa); tx.textContent = u; }
+  } else {
+    for (const e of dados.espacos.filter(e => e.unidade === "01" && e.centro)) {
+      const [cx, cy] = e.centro; const nome = e.nome.split(" - ").pop().replace("Área de serviço", "Serviço").replace("Hall íntimo", "Circ.");
+      const solto = !e.triangulos.length; // ambiente sem contorno: ponto clicável e rótulo menor
+      if (solto) {
+        el("circle", { cx, cy: -cy, r: 0.13, class: "ponto", "stroke-width": 0.05 }, mapa);
+        const alvo = el("circle", { cx, cy: -cy + 0.15, r: 0.42, class: "alvo", "data-guid": e.guid }, mapa); // alvo de toque maior que o ponto
+        alvo.addEventListener("click", () => focaComodo(e.guid));
+      }
+      const tx = el("text", { x: cx, y: -cy + (solto ? 0.34 : 0), "font-size": solto ? 0.3 : fonte }, mapa); tx.textContent = nome;
+    }
+  }
+  cone = el("path", { class: "cone" }, mapa); marcaCam = el("circle", { r: uni ? 0.2 : 0.6, class: "cam" }, mapa);
+  olhar = el("circle", { r: uni ? 0.18 : 0.55, class: "olhar", "stroke-width": uni ? 0.06 : 0.2 }, mapa);
+  caixaMapa = { x0: b[0] - m, x1: b[2] + m, z0: -b[3] - m, z1: -b[1] + m, borda: uni ? 0.25 : 0.8 };
+  atualizaCam();
+}
+let olhar = null, caixaMapa = null;
+const centroUtil = new THREE.Vector2(), piso = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), raioMapa = new THREE.Raycaster(), pontoPiso = new THREE.Vector3();
+function pontoOlhado() { // centro da faixa útil da tela projetado no piso; se o raio não toca o piso, usa o alvo dos controles
+  raioMapa.setFromCamera(centroUtil, cam);
+  return raioMapa.ray.intersectPlane(piso, pontoPiso) ? pontoPiso : ctl.target;
+}
+// a câmera costuma estar fora da planta: o marcador fica na borda do minimapa, na direção dela, e o cone aponta para o alvo
+function atualizaCam() {
+  if (!marcaCam || !caixaMapa) return;
+  const k = caixaMapa, prende = (v, a, b2) => Math.min(b2, Math.max(a, v));
+  const alvo = pontoOlhado();
+  const tx = prende(alvo.x, k.x0 + k.borda, k.x1 - k.borda), tz = prende(alvo.z, k.z0 + k.borda, k.z1 - k.borda); // alvo fora do mapa vai para a borda
+  let x = cam.position.x, z = cam.position.z;
+  const dx0 = x - tx, dz0 = z - tz;
+  let s = 1;
+  if (tx + dx0 > k.x1 - k.borda) s = Math.min(s, (k.x1 - k.borda - tx) / dx0); if (tx + dx0 < k.x0 + k.borda) s = Math.min(s, (k.x0 + k.borda - tx) / dx0);
+  if (tz + dz0 > k.z1 - k.borda) s = Math.min(s, (k.z1 - k.borda - tz) / dz0); if (tz + dz0 < k.z0 + k.borda) s = Math.min(s, (k.z0 + k.borda - tz) / dz0);
+  s = Math.max(0, s); x = tx + dx0 * s; z = tz + dz0 * s;
+  marcaCam.setAttribute("cx", x); marcaCam.setAttribute("cy", z); olhar.setAttribute("cx", tx); olhar.setAttribute("cy", tz);
+  const dx = tx - x, dz = tz - z, L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+  const meia = Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * cam.aspect), comp = Math.max(L * 1.2, S.modo === "unidade" ? 1.5 : 5);
+  const p = a => [x + comp * (ux * Math.cos(a) - uz * Math.sin(a)), z + comp * (ux * Math.sin(a) + uz * Math.cos(a))];
+  const [a1, a2] = [p(-meia), p(meia)];
+  cone.setAttribute("d", `M${x} ${z}L${a1[0]} ${a1[1]}L${a2[0]} ${a2[1]}Z`);
+}
+function focaComodo(guid) {
+  const e = dados.espacos.find(x => x.guid === guid); if (!e) return;
+  const b = e.triangulos.length ? caixaPlanta(e.triangulos) : [e.centro[0] - 1.2, e.centro[1] - 0.9, e.centro[0] + 1.2, e.centro[1] + 0.9];
+  const c = new THREE.Vector3((b[0] + b[2]) / 2, 0.9, -(b[1] + b[3]) / 2), t = distancia(Math.max(1.6, Math.hypot(b[2] - b[0], b[3] - b[1]) / 2));
+  voa(c, c.clone().add(new THREE.Vector3(0.35, 0.95, 0.45).normalize().multiplyScalar(t)));
+  for (const n of mapa.querySelectorAll(".ativa")) n.classList.remove("ativa");
+  for (const n of mapa.querySelectorAll(`[data-guid="${guid}"]`)) n.classList.add("ativa");
+  st.textContent = `${e.nome.split(" - ").pop()} · ${e.area_m2 != null ? fmt(e.area_m2) + " m² (medido)" : "área pendente: " + (e.area_origem || "sem área")}`
+    + (avisos.length ? ` · ${avisos.length} aviso do modelo` : "");
+}
+
+// toque/clique na cena
+const ray = new THREE.Raycaster(); const p = new THREE.Vector2();
+// oclusão: vale a primeira peça visível; só as paredes translúcidas da Visão BIM deixam passar o toque
+function escolhe(cx, cy) {
+  p.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+  ray.setFromCamera(p, cam);
+  let hits = ray.intersectObjects(malhas.filter(o => o.visible), false);
+  if (S.modo === "unidade") hits = hits.filter(h => noRecorte(h.point)); // o raycast não conhece o recorte: descarta o que foi cortado
+  const h = hits.find(h => !(S.modo === "unidade" && S.bim && h.object.userData.parede)) || hits[0];
+  return h ? h.object : null;
+}
+let baixo = null; const toques = new Set();
+cv.addEventListener("pointerdown", e => { toques.add(e.pointerId); baixo = toques.size === 1 ? [e.clientX, e.clientY, e.pointerId] : null; });
+cv.addEventListener("pointercancel", e => { toques.delete(e.pointerId); baixo = null; });
+cv.addEventListener("pointerup", e => {
+  toques.delete(e.pointerId);
+  if (!baixo || e.pointerId !== baixo[2] || Math.hypot(e.clientX - baixo[0], e.clientY - baixo[1]) > 6) return; // pinça ou arrasto não seleciona
+  baixo = null;
+  const o = escolhe(e.clientX, e.clientY);
+  if (S.modo === "pavimento") {
+    if (!o) return fecha();
+    if (o.userData.u) return entra(o.userData.u);
+    fecha(); return o.userData.g ? mostra(o.userData.g) : null;
+  }
+  fecha();
+  if (!o || !o.userData.g) return;
+  const g = o.userData.g; sel = porGuid.get(g) || [];
+  for (const o of sel) { if (o.material.emissive) o.material.emissive.copy(realce).multiplyScalar(0.35); else o.material.color.lerp(realce, 0.45); }
+  mostra(g);
+});
+
+function tela(g) { const b = new THREE.Box3(); for (const o of porGuid.get(g) || []) b.expandByObject(o); const v = b.getCenter(new THREE.Vector3()).project(cam); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; }
+// durante o voo a câmera é só do voo (sem damping residual dos controles); ao terminar, os controles retomam do ponto final
+function quadro() { if (voo) { passoVoo(); cam.lookAt(ctl.target); if (!voo) ctl.update(); } else ctl.update(); r.render(cena, cam); atualizaCam(); }
+
+aplica(); desenhaMapa();
+if (Q.get("modo") === "unidade") { S.modo = "unidade"; aplica(); desenhaMapa(); enquadra(true, true); } else enquadra(false, true);
+orienta();
+const alvoDe = (x, y) => { const o = escolhe(x, y); return o ? { g: o.userData.g, u: o.userData.u } : null; };
+window.__demo = { cena, cam, ctl, dados, porGuid, mostra, enquadra, tela, entra, sai, resumo, focaComodo, S, aplica, alvoDe, desenha: () => { voo = null; quadro(); } };
+r.setAnimationLoop(quadro);
+</script>
+</body>
+</html>
