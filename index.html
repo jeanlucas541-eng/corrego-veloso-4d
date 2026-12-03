@@ -92,6 +92,7 @@ input[type=range] { width: 100%; accent-color: var(--green); }
 .sgdet .sgnota { color: var(--soft); font-size: 12px; }
 .sgmarks { position: fixed; inset: 0; pointer-events: none; z-index: 29; }
 .sgmarks .sgn { position: absolute; transform: translate(-50%, -50%); box-shadow: 0 0 0 2px #14261C; }
+a.sgbtn { display: inline-flex; align-items: center; text-decoration: none; }
 .sgbtn { margin-top: 8px; font: 600 13px/1 var(--text); color: #08170f; background: var(--green); border: 0; border-radius: 999px; padding: 11px 14px; min-height: 44px; cursor: pointer; }
 @media (max-width: 720px) { .sgdet { top: auto; left: max(12px, env(safe-area-inset-left, 0px)); right: max(12px, env(safe-area-inset-right, 0px)); bottom: 12px; width: auto; max-height: 46vh; } }
 .info { position: fixed; right: max(16px, env(safe-area-inset-right, 0px)); top: calc(196px + env(safe-area-inset-top, 0px)); max-width: 280px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; line-height: 1.45; }
@@ -1484,7 +1485,7 @@ renderer.domElement.addEventListener('pointerup', (e) => {
   } else if (n === 'Lote_Rodoanel') {
     h = '<h2>Terraplenagem do lote</h2>Platô nas cotas da folha 1.28 (756,25 a 757,00 junto aos prédios) e taludes de 1V:1H no corte e 1V:1,5H no aterro até o terreno ou até a divisa. No modelo: corte de 8.717 m³ e aterro de 1.020 m³; as notas da folha 1.28 indicam 10.996 e 1.241 m³. Item 6.1 do cronograma: meses 6 a 9.';
   } else if (n.startsWith('Torre_Pav')) {
-    h = '<h2>Conjunto Rodoanel</h2>Pavimento ' + parseInt(n.slice(9), 10) + ' de 20. Item 7.4 do cronograma: meses 8 a 32.';
+    h = '<h2>Conjunto Rodoanel</h2>Pavimento ' + parseInt(n.slice(9), 10) + ' de 20. Item 7.4 do cronograma: meses 8 a 32.<br><a class="sgbtn" id="predioLink" href="predio/">Entrar no prédio · pavimento tipo em BIM →</a><br><small>Demo conceitual do pavimento tipo, abre em outra página.</small>';
   } else if (n.startsWith('Casas_remocao')) {
     h = '<h2>Remoção, bloco ' + parseInt(n.slice(-2), 10) + ' de 10</h2>Edificações na faixa do canal, das avenidas e dos taludes. Item 1.8 do cronograma: meses 3 a 8.';
   } else if (n.startsWith('Casas_')) {
