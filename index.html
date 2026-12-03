@@ -967,7 +967,7 @@ function apply(t) {
 }
 
 // ---- Camada "Canal detalhado (Revit)": modelo conceitual da obra concluída (EIXATO, Revit 2026 -> IFC 4.3 -> GLB), sem 4D.
-// Carrega só quando ligada (canal-revit.glb, ~4 MB). Enquanto ligada, o canal, as avenidas e as travessias da cena do Civil 3D
+// Carrega só quando ligada (canal-revit.glb, ~8,5 MB com a sinalização). Enquanto ligada, o canal, as avenidas e as travessias da cena do Civil 3D
 // ficam ocultos para não sobrepor as duas geometrias.
 const CANAL = { on: false, grupo: null, agua: null, pisos: [], asfalto: [], carregando: false };
 window.__canal = () => { const b = (o) => o ? new THREE.Box3().setFromObject(o) : null; return { revit: b(CANAL.grupo), canalCena: b(N['Canal_T06']), terreno: b(N['Terreno']) }; };  // conferência automática
@@ -976,7 +976,7 @@ function escondeCenaCanal() { for (const n in N) if (CENA_CANAL.test(n)) N[n].vi
 function preparaCanalRevit(grupo) {
   grupo.name = 'Canal_Revit'; grupo.updateMatrixWorld(true);
   for (const m of malhas(grupo)) {
-    m.castShadow = true; m.receiveShadow = true;
+    m.castShadow = m.name !== 'Revit_Sinalizacao'; m.receiveShadow = true;  // pintura e placas finas: sem sombra (mancha sob o PARE)
     preparaMaterial(m, m.name);
     if (/^Revit_(Vias_|Ruas$|Esquinas$|Canal_|Saida$)/.test(m.name)) {
       m.geometry.computeBoundingBox(); m.userData.pisoRevit = true;
@@ -1006,7 +1006,7 @@ function ligaCanal(on) {
   apply(+slider.value);
   posicionaSombrasCarros();
   ajustaPisoCaminhada();
-  if (on) mostraDica('Canal detalhado (Revit): modelo conceitual da obra concluída, não executivo; esquinas, travessias e saída a jusante.', 6000);
+  if (on) mostraDica('Canal detalhado (Revit): modelo conceitual da obra concluída, não executivo; esquinas, travessias, sinalização das interseções e saída a jusante.', 6000);
 }
 document.getElementById('bcanal').addEventListener('click', () => {
   if (CANAL.carregando) return;
