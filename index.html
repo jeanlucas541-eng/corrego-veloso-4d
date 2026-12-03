@@ -1701,8 +1701,9 @@ function montaDetalheSG(root) {
           ? { color: '#7A8086', roughness: 0.4, metalness: 0.55 }
           : { color: '#' + p.cor, roughness: 0.55, metalness: 0.35 }), regra);
         const im = new THREE.InstancedMesh(geo, mat, L.length);
-        L.forEach((q, i) => {  // quadro local da peca -> cena (E,N,Z -> x,y,z): ex = fora, ey = ao longo da face, ez = cima
-          ex.set(q[3], 0, q[4]); ey.set(q[4], 0, -q[3]);
+        L.forEach((q, i) => {  // quadro local da peca -> cena (E,N,Z -> x,y,z); q[5..13] = base completa (maquete: cabeca girada para a face)
+          if (q.length >= 14) { ex.set(q[5], q[6], q[7]); ey.set(q[8], q[9], q[10]); ez.set(q[11], q[12], q[13]); }
+          else { ex.set(q[3], 0, q[4]); ey.set(q[4], 0, -q[3]); ez.set(0, 1, 0); }
           mt.makeBasis(ex, ey, ez).setPosition(q[0], q[1], q[2]); im.setMatrixAt(i, mt);
         });
         im.frustumCulled = false; im.castShadow = true; im.receiveShadow = true;
